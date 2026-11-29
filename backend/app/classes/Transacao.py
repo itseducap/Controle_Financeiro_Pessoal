@@ -1,240 +1,76 @@
-from __future__ import annotations
+from django.db import models
 
-from abc import ABC, abstractmethod
-from datetime import date
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from .Categoria import Categoria
-    from .Conta import Conta
-    from .Parcelamento import Parcelamento
-    from .Usuario import Usuario
+from .Categoria import Categoria
+from .Conta import Conta
+from .Orcamento import Orcamento
+from .Parcelamento import Parcelamento
+from .Usuario import Usuario
 
 
-class Transacao(ABC):
-    @abstractmethod
-    def __init__(
-        self,
-        *,
-        id: int,
-        valor: float,
-        data: date,
-        descricao: str,
-        efetivada: bool = False,
-        categoria: Categoria | None = None,
-        conta: Conta | None = None,
-        usuario: Usuario | None = None,
-    ) -> None:
-        self.id = id
-        self.valor = valor
-        self.data = data
-        self.descricao = descricao
-        self.efetivada = efetivada
-        self.categoria = categoria
-        self.conta = conta
-        self.usuario = usuario
+class Transacao(models.Model):
+    valor = models.DecimalField(max_digits=12, decimal_places=2)
+    data = models.DateField()
+    descricao = models.CharField(max_length=255)
+    efetivada = models.BooleanField(default=False)
 
-    @property
-    def id(self) -> int:
-        return self._id
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.SET_NULL,
+        related_name="transacoes",
+        null=True,
+        blank=True,
+    )
+    conta = models.ForeignKey(
+        Conta,
+        on_delete=models.CASCADE,
+        related_name="transacoes",
+        null=True,
+        blank=True,
+    )
+    usuario = models.ForeignKey(
+        Usuario,
+        on_delete=models.CASCADE,
+        related_name="transacoes",
+        null=True,
+        blank=True,
+    )
+    orcamento = models.ForeignKey(
+        Orcamento,
+        on_delete=models.SET_NULL,
+        related_name="transacoes",
+        null=True,
+        blank=True,
+    )
 
-    @id.setter
-    def id(self, id: int) -> None:
-        self._id = id
-
-    @property
-    def valor(self) -> float:
-        return self._valor
-
-    @valor.setter
-    def valor(self, valor: float) -> None:
-        self._valor = valor
-
-    @property
-    def data(self) -> date:
-        return self._data
-
-    @data.setter
-    def data(self, data: date) -> None:
-        self._data = data
-
-    @property
-    def descricao(self) -> str:
-        return self._descricao
-
-    @descricao.setter
-    def descricao(self, descricao: str) -> None:
-        self._descricao = descricao
-
-    @property
-    def efetivada(self) -> bool:
-        return self._efetivada
-
-    @efetivada.setter
-    def efetivada(self, efetivada: bool) -> None:
-        self._efetivada = efetivada
-
-    @property
-    def categoria(self) -> Categoria | None:
-        return self._categoria
-
-    @categoria.setter
-    def categoria(self, categoria: Categoria | None) -> None:
-        self._categoria = categoria
-
-    @property
-    def conta(self) -> Conta | None:
-        return self._conta
-
-    @conta.setter
-    def conta(self, conta: Conta | None) -> None:
-        self._conta = conta
-
-    @property
-    def usuario(self) -> Usuario | None:
-        return self._usuario
-
-    @usuario.setter
-    def usuario(self, usuario: Usuario | None) -> None:
-        self._usuario = usuario
+    def __str__(self) -> str:
+        return f"{self.descricao} - R$ {self.valor}"
 
 
 class Receita(Transacao):
-    def __init__(
-        self,
-        *,
-        id: int,
-        valor: float,
-        data: date,
-        descricao: str,
-        fonte: str,
-        recorrente: bool = False,
-        efetivada: bool = False,
-        categoria: Categoria | None = None,
-        conta: Conta | None = None,
-        usuario: Usuario | None = None,
-    ) -> None:
-        super().__init__(
-            id=id,
-            valor=valor,
-            data=data,
-            descricao=descricao,
-            efetivada=efetivada,
-            categoria=categoria,
-            conta=conta,
-            usuario=usuario,
-        )
-        self.fonte = fonte
-        self.recorrente = recorrente
-
-    @property
-    def fonte(self) -> str:
-        return self._fonte
-
-    @fonte.setter
-    def fonte(self, fonte: str) -> None:
-        self._fonte = fonte
-
-    @property
-    def recorrente(self) -> bool:
-        return self._recorrente
-
-    @recorrente.setter
-    def recorrente(self, recorrente: bool) -> None:
-        self._recorrente = recorrente
+    fonte = models.CharField(max_length=100)
+    recorrente = models.BooleanField(default=False)
 
 
 class Despesa(Transacao):
-    def __init__(
-        self,
-        *,
-        id: int,
-        valor: float,
-        data: date,
-        descricao: str,
-        forma_pagamento: str,
-        fixa: bool = False,
-        efetivada: bool = False,
-        categoria: Categoria | None = None,
-        conta: Conta | None = None,
-        usuario: Usuario | None = None,
-    ) -> None:
-        super().__init__(
-            id=id,
-            valor=valor,
-            data=data,
-            descricao=descricao,
-            efetivada=efetivada,
-            categoria=categoria,
-            conta=conta,
-            usuario=usuario,
-        )
-        self.forma_pagamento = forma_pagamento
-        self.fixa = fixa
-
-    @property
-    def forma_pagamento(self) -> str:
-        return self._forma_pagamento
-
-    @forma_pagamento.setter
-    def forma_pagamento(self, forma_pagamento: str) -> None:
-        self._forma_pagamento = forma_pagamento
-
-    @property
-    def fixa(self) -> bool:
-        return self._fixa
-
-    @fixa.setter
-    def fixa(self, fixa: bool) -> None:
-        self._fixa = fixa
+    forma_pagamento = models.CharField(max_length=50)
+    fixa = models.BooleanField(default=False)
 
 
 class Transferencia(Transacao):
-    def __init__(
-        self,
-        *,
-        id: int,
-        valor: float,
-        data: date,
-        descricao: str,
-        conta_origem: Conta,
-        conta_destino: Conta,
-        efetivada: bool = False,
-        usuario: Usuario | None = None,
-        parcelamento: Parcelamento | None = None,
-    ) -> None:
-        super().__init__(
-            id=id,
-            valor=valor,
-            data=data,
-            descricao=descricao,
-            efetivada=efetivada,
-            usuario=usuario,
-        )
-        self.conta_origem = conta_origem
-        self.conta_destino = conta_destino
-        self.parcelamento = parcelamento
-
-    @property
-    def conta_origem(self) -> Conta:
-        return self._conta_origem
-
-    @conta_origem.setter
-    def conta_origem(self, conta_origem: Conta) -> None:
-        self._conta_origem = conta_origem
-
-    @property
-    def conta_destino(self) -> Conta:
-        return self._conta_destino
-
-    @conta_destino.setter
-    def conta_destino(self, conta_destino: Conta) -> None:
-        self._conta_destino = conta_destino
-
-    @property
-    def parcelamento(self) -> Parcelamento | None:
-        return self._parcelamento
-
-    @parcelamento.setter
-    def parcelamento(self, parcelamento: Parcelamento | None) -> None:
-        self._parcelamento = parcelamento
+    conta_origem = models.ForeignKey(
+        Conta,
+        on_delete=models.PROTECT,
+        related_name="transferencias_origem",
+    )
+    conta_destino = models.ForeignKey(
+        Conta,
+        on_delete=models.PROTECT,
+        related_name="transferencias_destino",
+    )
+    parcelamento = models.ForeignKey(
+        Parcelamento,
+        on_delete=models.SET_NULL,
+        related_name="transferencias",
+        null=True,
+        blank=True,
+    )
