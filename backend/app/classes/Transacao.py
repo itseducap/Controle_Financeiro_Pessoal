@@ -1,109 +1,240 @@
-class Transacao():
-    def __init__(self, id, data, horario, valor, metodo_pagamento, data_vencimento, data_pagamento, remetente, categoria):
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from datetime import date
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .Categoria import Categoria
+    from .Conta import Conta
+    from .Parcelamento import Parcelamento
+    from .Usuario import Usuario
+
+
+class Transacao(ABC):
+    @abstractmethod
+    def __init__(
+        self,
+        *,
+        id: int,
+        valor: float,
+        data: date,
+        descricao: str,
+        efetivada: bool = False,
+        categoria: Categoria | None = None,
+        conta: Conta | None = None,
+        usuario: Usuario | None = None,
+    ) -> None:
         self.id = id
-        self.data = data
-        self.horario = horario
         self.valor = valor
-        self.metodo_pagamento = metodo_pagamento
-        self.data_vencimento = data_vencimento
-        self.data_pagamento = data_pagamento
-        self.remetente = remetente
+        self.data = data
+        self.descricao = descricao
+        self.efetivada = efetivada
         self.categoria = categoria
+        self.conta = conta
+        self.usuario = usuario
 
     @property
-    def pagador(self):
-        return self._pagador
+    def id(self) -> int:
+        return self._id
 
-    @pagador.setter
-    def pagador(self, valor):
-        self._pagador = valor
-
-    @property
-    def data(self):
-        return self._data
-    
-    @data.setter
-    def data(self, valor):
-        self._data = valor
+    @id.setter
+    def id(self, id: int) -> None:
+        self._id = id
 
     @property
-    def horario(self):
-        return self._horario
-    
-    @horario.setter
-    def horario(self, valor):
-        self._horario = valor
-
-    @property
-    def valor(self):
+    def valor(self) -> float:
         return self._valor
 
     @valor.setter
-    def valor(self, valor):
+    def valor(self, valor: float) -> None:
         self._valor = valor
 
     @property
-    def metodo_pagamento(self):
-        return self._metodo_pagamento
-    
-    @metodo_pagamento.setter
-    def metodo_pagamento(self, valor):
-        self._metodo_pagamento = valor
+    def data(self) -> date:
+        return self._data
+
+    @data.setter
+    def data(self, data: date) -> None:
+        self._data = data
 
     @property
-    def data_vencimento(self):
-        return self._data_vencimento
-    
-    @data_vencimento.setter
-    def data_vencimento(self, valor):
-        self._data_vencimento = valor
+    def descricao(self) -> str:
+        return self._descricao
+
+    @descricao.setter
+    def descricao(self, descricao: str) -> None:
+        self._descricao = descricao
 
     @property
-    def data_pagamento(self):
-        return self._data_pagamento
+    def efetivada(self) -> bool:
+        return self._efetivada
 
-    @data_pagamento.setter
-    def data_pagamento(self, valor):
-        self._data_pagamento = valor
-
-    @property
-    def remetente(self):
-        return self._remetente
-    
-    @remetente.setter
-    def remetente(self, valor):
-        self._remetente = valor
+    @efetivada.setter
+    def efetivada(self, efetivada: bool) -> None:
+        self._efetivada = efetivada
 
     @property
-    def categoria(self):
+    def categoria(self) -> Categoria | None:
         return self._categoria
-    
+
     @categoria.setter
-    def categoria(self, valor):
-        self._categoria = valor
+    def categoria(self, categoria: Categoria | None) -> None:
+        self._categoria = categoria
+
+    @property
+    def conta(self) -> Conta | None:
+        return self._conta
+
+    @conta.setter
+    def conta(self, conta: Conta | None) -> None:
+        self._conta = conta
+
+    @property
+    def usuario(self) -> Usuario | None:
+        return self._usuario
+
+    @usuario.setter
+    def usuario(self, usuario: Usuario | None) -> None:
+        self._usuario = usuario
+
 
 class Receita(Transacao):
-    def __init__(self, pagador, *, id, data, horario, valor, metodo_pagamento, data_vencimento, data_pagamento, remetente):
-        super().__init__(id, data, horario, valor, metodo_pagamento, data_vencimento, data_pagamento, remetente)
-        self.pagador = pagador
+    def __init__(
+        self,
+        *,
+        id: int,
+        valor: float,
+        data: date,
+        descricao: str,
+        fonte: str,
+        recorrente: bool = False,
+        efetivada: bool = False,
+        categoria: Categoria | None = None,
+        conta: Conta | None = None,
+        usuario: Usuario | None = None,
+    ) -> None:
+        super().__init__(
+            id=id,
+            valor=valor,
+            data=data,
+            descricao=descricao,
+            efetivada=efetivada,
+            categoria=categoria,
+            conta=conta,
+            usuario=usuario,
+        )
+        self.fonte = fonte
+        self.recorrente = recorrente
 
     @property
-    def pagador(self):
-        return self._pagador
+    def fonte(self) -> str:
+        return self._fonte
 
-    @pagador.setter
-    def pagador(self, valor):
-        self._pagador = valor
+    @fonte.setter
+    def fonte(self, fonte: str) -> None:
+        self._fonte = fonte
+
+    @property
+    def recorrente(self) -> bool:
+        return self._recorrente
+
+    @recorrente.setter
+    def recorrente(self, recorrente: bool) -> None:
+        self._recorrente = recorrente
+
 
 class Despesa(Transacao):
-    def __init__(self, recebedor, *, id, data, horario, valor, metodo_pagamento, data_vencimento, data_pagamento, remetente):
-        super().__init__(id, data, horario, valor, metodo_pagamento, data_vencimento, data_pagamento, remetente)
-        self.recebedor = recebedor
+    def __init__(
+        self,
+        *,
+        id: int,
+        valor: float,
+        data: date,
+        descricao: str,
+        forma_pagamento: str,
+        fixa: bool = False,
+        efetivada: bool = False,
+        categoria: Categoria | None = None,
+        conta: Conta | None = None,
+        usuario: Usuario | None = None,
+    ) -> None:
+        super().__init__(
+            id=id,
+            valor=valor,
+            data=data,
+            descricao=descricao,
+            efetivada=efetivada,
+            categoria=categoria,
+            conta=conta,
+            usuario=usuario,
+        )
+        self.forma_pagamento = forma_pagamento
+        self.fixa = fixa
 
     @property
-    def recebedor(self):
-        return self._recebedor
+    def forma_pagamento(self) -> str:
+        return self._forma_pagamento
 
-    @recebedor.setter
-    def recebedor(self, valor):
-        self._recebedor = valor
+    @forma_pagamento.setter
+    def forma_pagamento(self, forma_pagamento: str) -> None:
+        self._forma_pagamento = forma_pagamento
+
+    @property
+    def fixa(self) -> bool:
+        return self._fixa
+
+    @fixa.setter
+    def fixa(self, fixa: bool) -> None:
+        self._fixa = fixa
+
+
+class Transferencia(Transacao):
+    def __init__(
+        self,
+        *,
+        id: int,
+        valor: float,
+        data: date,
+        descricao: str,
+        conta_origem: Conta,
+        conta_destino: Conta,
+        efetivada: bool = False,
+        usuario: Usuario | None = None,
+        parcelamento: Parcelamento | None = None,
+    ) -> None:
+        super().__init__(
+            id=id,
+            valor=valor,
+            data=data,
+            descricao=descricao,
+            efetivada=efetivada,
+            usuario=usuario,
+        )
+        self.conta_origem = conta_origem
+        self.conta_destino = conta_destino
+        self.parcelamento = parcelamento
+
+    @property
+    def conta_origem(self) -> Conta:
+        return self._conta_origem
+
+    @conta_origem.setter
+    def conta_origem(self, conta_origem: Conta) -> None:
+        self._conta_origem = conta_origem
+
+    @property
+    def conta_destino(self) -> Conta:
+        return self._conta_destino
+
+    @conta_destino.setter
+    def conta_destino(self, conta_destino: Conta) -> None:
+        self._conta_destino = conta_destino
+
+    @property
+    def parcelamento(self) -> Parcelamento | None:
+        return self._parcelamento
+
+    @parcelamento.setter
+    def parcelamento(self, parcelamento: Parcelamento | None) -> None:
+        self._parcelamento = parcelamento

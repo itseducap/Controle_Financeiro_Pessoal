@@ -1,64 +1,176 @@
-import datetime as dt
+from abc import ABC, abstractmethod
 
-from backend.app.classes.Pessoa import Pessoa_Fisica
+# Mantém a importação usada pelo exemplo existente em backend/tests/test.py.
+from .Usuario import Usuario as Usuario
 
-from backend.app.helpers import check_and_normalize_email, hashing_senha
-   
-        
-class Usuario(Pessoa_Fisica):
-    def __init__(self, *, nome, cpf, email, senha):
-        super().__init__(nome=nome, cpf=cpf)
-        self.data_criacao = dt.datetime.now()
+
+class Conta(ABC):
+    @abstractmethod
+    def __init__(
+        self,
+        *,
+        id: int,
+        nome: str,
+        saldo: float = 0.0,
+        ativa: bool = True,
+    ) -> None:
+        self.id = id
         self.nome = nome
-        self.email = email
-        self.hash_senha = senha
-
-    def __str__(self):
-        return f"Nome: {self.nome}, CPF: {self.cpf}, data_criação: {self.data_criacao}, Email: {self.email}, Senha: {self.hash_senha}"
-        
-
-    # TODO: implementar funcao registro de pagamento
-    def registrar_pagamento(self, valor, destinatario):
-        pass
-
-    # ------------- GETTERS & SETTERS --------------
-    
-    @property
-    def data_criacao(self):
-        return self._data_criacao
-
-    @data_criacao.setter
-    def data_criacao(self, data:dt):
-        self._data_criacao = data
+        self.saldo = saldo
+        self.ativa = ativa
 
     @property
-    def nome(self):
+    def id(self) -> int:
+        return self._id
+
+    @id.setter
+    def id(self, id: int) -> None:
+        self._id = id
+
+    @property
+    def nome(self) -> str:
         return self._nome
 
     @nome.setter
-    def nome(self, nome):
-        if type(nome) == str and len(nome) < 100:
-            self._nome = nome
+    def nome(self, nome: str) -> None:
+        self._nome = nome
 
     @property
-    def email(self):
-        return self._email
+    def saldo(self) -> float:
+        return self._saldo
 
-    @email.setter
-    def email(self, email):
-        validated_email = check_and_normalize_email(email=email, check=True)
-        if validated_email["error"] is not None:
-            print (validated_email["error"])
-        print(email)
-        self._email = validated_email["email"]
+    @saldo.setter
+    def saldo(self, saldo: float) -> None:
+        self._saldo = saldo
 
     @property
-    def hash_senha(self):
-        return self._hash_senha
+    def ativa(self) -> bool:
+        return self._ativa
 
-    @hash_senha.setter
-    def hash_senha(self, senha: str):
-        try:
-            self._hash_senha = hashing_senha(senha)
-        except ValueError:
-            print("Senha deve ser maior que 10 caracteres")
+    @ativa.setter
+    def ativa(self, ativa: bool) -> None:
+        self._ativa = ativa
+
+
+class Carteira(Conta):
+    def __init__(
+        self, *, id: int, nome: str, saldo: float = 0.0, ativa: bool = True
+    ) -> None:
+        super().__init__(id=id, nome=nome, saldo=saldo, ativa=ativa)
+
+
+class ContaCorrente(Conta):
+    def __init__(
+        self,
+        *,
+        id: int,
+        nome: str,
+        saldo: float = 0.0,
+        ativa: bool = True,
+        limite: float | None = None,
+    ) -> None:
+        super().__init__(id=id, nome=nome, saldo=saldo, ativa=ativa)
+        self.limite = limite
+
+    @property
+    def limite(self) -> float | None:
+        """Limite do cheque especial, quando disponível."""
+        return self._limite
+
+    @limite.setter
+    def limite(self, limite: float | None) -> None:
+        self._limite = limite
+
+
+class Poupanca(Conta):
+    def __init__(
+        self,
+        *,
+        id: int,
+        nome: str,
+        saldo: float = 0.0,
+        ativa: bool = True,
+        taxa_rendimento: float | None = None,
+    ) -> None:
+        super().__init__(id=id, nome=nome, saldo=saldo, ativa=ativa)
+        self.taxa_rendimento = taxa_rendimento
+
+    @property
+    def taxa_rendimento(self) -> float | None:
+        return self._taxa_rendimento
+
+    @taxa_rendimento.setter
+    def taxa_rendimento(self, taxa_rendimento: float | None) -> None:
+        self._taxa_rendimento = taxa_rendimento
+
+
+class CartaoCredito(Conta):
+    def __init__(
+        self,
+        *,
+        id: int,
+        nome: str,
+        saldo: float = 0.0,
+        ativa: bool = True,
+        limite: float | None = None,
+        dia_fechamento: int | None = None,
+        dia_vencimento: int | None = None,
+    ) -> None:
+        super().__init__(id=id, nome=nome, saldo=saldo, ativa=ativa)
+        self.limite = limite
+        self.dia_fechamento = dia_fechamento
+        self.dia_vencimento = dia_vencimento
+
+    @property
+    def limite(self) -> float | None:
+        """Limite de crédito do cartão, quando informado."""
+        return self._limite
+
+    @limite.setter
+    def limite(self, limite: float | None) -> None:
+        self._limite = limite
+
+    @property
+    def dia_fechamento(self) -> int | None:
+        return self._dia_fechamento
+
+    @dia_fechamento.setter
+    def dia_fechamento(self, dia_fechamento: int | None) -> None:
+        self._dia_fechamento = dia_fechamento
+
+    @property
+    def dia_vencimento(self) -> int | None:
+        return self._dia_vencimento
+
+    @dia_vencimento.setter
+    def dia_vencimento(self, dia_vencimento: int | None) -> None:
+        self._dia_vencimento = dia_vencimento
+
+
+class Investimento(Conta):
+    def __init__(
+        self,
+        *,
+        id: int,
+        nome: str,
+        saldo: float = 0.0,
+        ativa: bool = True,
+        taxa_rendimento: float | None = None,
+    ) -> None:
+        super().__init__(id=id, nome=nome, saldo=saldo, ativa=ativa)
+        self.taxa_rendimento = taxa_rendimento
+
+    @property
+    def taxa_rendimento(self) -> float | None:
+        return self._taxa_rendimento
+
+    @taxa_rendimento.setter
+    def taxa_rendimento(self, taxa_rendimento: float | None) -> None:
+        self._taxa_rendimento = taxa_rendimento
+
+
+class Outro(Conta):
+    def __init__(
+        self, *, id: int, nome: str, saldo: float = 0.0, ativa: bool = True
+    ) -> None:
+        super().__init__(id=id, nome=nome, saldo=saldo, ativa=ativa)
