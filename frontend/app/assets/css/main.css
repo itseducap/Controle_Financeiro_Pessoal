@@ -61,6 +61,14 @@
   --radius-pill: 999px;
   --radius-round: 50%;
   --stroke: 1px;
+  --scrollbar-size: 10px;
+  --scrollbar-inset: 2px;
+  --scrollbar-track: var(--color-raised);
+  --scrollbar-thumb: var(--color-outline);
+  --scrollbar-thumb-hover: var(--color-accent);
+  --modal-width: 30rem;
+  --modal-inline-inset: 16px;
+  --modal-block-inset: 20px;
   --shadow-popover: 0 10px 32px var(--color-shadow);
   --shadow-dialog: 0 24px 90px var(--color-shadow);
   --motion-fast: 150ms;
@@ -99,6 +107,7 @@
 }
 html {
   min-width: 320px;
+  scrollbar-gutter: stable;
   scroll-behavior: smooth;
   scroll-padding-top: 24px;
 }
@@ -109,8 +118,37 @@ body {
     var(--color-bg);
   color: var(--color-text);
 }
+html:has(dialog.modal[open]),
 body:has(dialog.modal[open]) {
   overflow: hidden;
+}
+
+/* Keep native overlay scrollbars on touch and system scrollbars in forced colors. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    :is(html, .modal, .table-scroll, .account-type-nav)::-webkit-scrollbar {
+      width: var(--scrollbar-size);
+      height: var(--scrollbar-size);
+    }
+    :is(html, .modal, .table-scroll, .account-type-nav)::-webkit-scrollbar-track,
+    :is(html, .modal, .table-scroll, .account-type-nav)::-webkit-scrollbar-corner {
+      background: var(--scrollbar-track);
+    }
+    :is(html, .modal, .table-scroll, .account-type-nav)::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-thumb);
+      border: var(--scrollbar-inset) solid var(--scrollbar-track);
+      border-radius: var(--radius-pill);
+    }
+    :is(html, .modal, .table-scroll, .account-type-nav)::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scrollbar-thumb-hover);
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :is(html, .modal, .table-scroll, .account-type-nav) {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+  }
 }
 .workspace-entry {
   display: grid;
@@ -1133,8 +1171,10 @@ th:last-child {
 
 /* Diálogos acessíveis e formulários compartilhados pelas interações locais. */
 .modal {
-  width: min(480px, calc(100% - 32px));
-  max-height: calc(100dvh - 40px);
+  width: min(var(--modal-width), calc(100% - 2 * var(--modal-inline-inset)));
+  max-height: calc(100dvh - 2 * var(--modal-block-inset));
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: var(--space-28);
   border: var(--stroke) solid var(--color-outline);
   border-radius: var(--radius-panel);
