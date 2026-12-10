@@ -39,7 +39,7 @@ const total = computed(() => props.accounts.reduce((sum, account) => sum + accou
       <p v-if="!accounts.length" class="form-note">
         {{ t('No accounts in this view. Add one to get started.') }}
       </p>
-      <ul v-else class="account-list">
+      <TransitionGroup tag="ul" name="result" class="account-list">
         <li v-for="account in accounts" :key="account.id" class="account-row">
           <span class="goal-icon text-purple"><AppIcon name="accounts" /></span>
           <div>
@@ -60,7 +60,7 @@ const total = computed(() => props.accounts.reduce((sum, account) => sum + accou
             {{ t('Edit') }}
           </button>
         </li>
-      </ul>
+      </TransitionGroup>
     </div>
   </section>
 </template>

@@ -53,7 +53,7 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
             <th scope="col">{{ t('Amount') }}</th>
           </tr>
         </thead>
-        <tbody>
+        <TransitionGroup tag="tbody" name="table-result">
           <tr v-for="transaction in transactions" :key="transaction.id">
             <td>
               <div class="transaction-name">
@@ -85,7 +85,7 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
               {{ formatMoney(transaction.amount) }}
             </td>
           </tr>
-        </tbody>
+        </TransitionGroup>
       </table>
     </div>
     <p v-if="loading" class="empty-state" role="status">{{ t('Loading transactions…') }}</p>

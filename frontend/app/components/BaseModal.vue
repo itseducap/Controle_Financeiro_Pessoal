@@ -1,24 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, useId } from 'vue'
+import { onMounted, ref, useId } from 'vue'
 
-defineProps<{ title: string; busy?: boolean }>()
 const { t } = useLanguage()
 
+defineProps<{ title: string; busy?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const titleId = useId()
-let previouslyFocused: HTMLElement | null = null
 
 // O elemento nativo gerencia Escape e mantém o foco dentro da janela modal.
 onMounted(() => {
-  previouslyFocused = document.activeElement as HTMLElement | null
   dialog.value?.showModal()
-  document.body.classList.add('modal-open')
-})
-onUnmounted(() => {
-  dialog.value?.close()
-  document.body.classList.remove('modal-open')
-  previouslyFocused?.focus()
 })
 
 function closeOnBackdrop(event: MouseEvent) {

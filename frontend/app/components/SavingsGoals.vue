@@ -22,7 +22,7 @@ const emit = defineEmits<{ create: [] }>()
     <p v-if="!goals.length" class="empty-state">
       {{ t('Create a goal to start tracking your savings.') }}
     </p>
-    <div v-else class="goals-list">
+    <TransitionGroup tag="div" name="result" class="goals-list">
       <article v-for="goal in goals" :key="goal.id" class="goal">
         <div class="goal-heading">
           <span class="goal-icon" :class="`text-${goal.tone}`"
@@ -52,6 +52,6 @@ const emit = defineEmits<{ create: [] }>()
           />
         </div>
       </article>
-    </div>
+    </TransitionGroup>
   </DashboardPanel>
 </template>
