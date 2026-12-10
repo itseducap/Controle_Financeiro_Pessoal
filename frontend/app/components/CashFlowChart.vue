@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useChartTooltip } from '~/composables/useChartTooltip'
-import { formatMoney } from '~/utils/format'
 import type { CashFlowPoint, ChartPeriod, Money } from '~/types/finance'
+
+const { t } = useLanguage()
+const { formatMoney } = useFinanceFormat()
 
 const props = defineProps<{ points: CashFlowPoint[]; netCashFlow: Money; loading?: boolean }>()
 const period = defineModel<ChartPeriod>('period', { required: true })
@@ -47,39 +49,39 @@ watch(period, close)
 <template>
   <DashboardPanel
     id="reports"
-    title="Cash flow"
+    :title="t('Cash flow')"
     heading-id="cash-flow-heading"
     class="cash-flow-panel"
   >
     <template #action
-      ><div class="period-switch" role="group" aria-label="Cash flow period">
+      ><div class="period-switch" role="group" :aria-label="t('Cash flow period')">
         <button
           v-for="option in periods"
           :key="option"
           :aria-pressed="period === option"
           @click="period = option"
         >
-          {{ option }}
+          {{ t(option) }}
         </button>
       </div></template
     >
     <div class="chart-meta">
       <p :class="netCashFlow >= 0 ? 'text-green' : 'text-peach'">
-        Net cash flow
+        {{ t('Net cash flow') }}
         <span>{{ netCashFlow >= 0 ? '+' : '−' }} {{ formatMoney(Math.abs(netCashFlow)) }}</span>
       </p>
       <div class="chart-legend">
-        <span><i class="dot tone-green" />Income</span
-        ><span><i class="dot expense-dot" />Expenses</span>
+        <span><i class="dot tone-green" />{{ t('Income') }}</span
+        ><span><i class="dot expense-dot" />{{ t('Expenses') }}</span>
       </div>
     </div>
-    <p v-if="loading" class="empty-state" role="status">Loading cash flow…</p>
+    <p v-if="loading" class="empty-state" role="status">{{ t('Loading cash flow…') }}</p>
     <svg
       v-else-if="points.length"
       class="cash-flow-chart"
       viewBox="0 0 696 204"
       role="group"
-      :aria-label="`${period} cash flow`"
+      :aria-label="`${t('Cash flow')} · ${t(period)}`"
     >
       <g v-for="tick in ticks" :key="tick.y">
         <text x="0" :y="tick.y + 4" class="chart-axis">
@@ -95,7 +97,7 @@ watch(period, close)
         tabindex="0"
         class="cash-flow-bar-target"
         :class="{ 'is-active': activeKey === bar.id }"
-        :aria-label="`${bar.periodLabel} ${bar.label}: ${formatMoney(bar.amount)}`"
+        :aria-label="`${t(bar.periodLabel)} ${t(bar.label)}: ${formatMoney(bar.amount)}`"
         :transform="`translate(${bar.x}, 152)`"
       >
         <!-- Contorno apenas de foco: valores zero continuam acessíveis sem criar hover invisível. -->
@@ -124,7 +126,7 @@ watch(period, close)
           text-anchor="middle"
           class="chart-axis chart-month"
         >
-          {{ point.label }}
+          {{ t(point.label) }}
         </text>
       </g>
     </svg>
@@ -132,10 +134,10 @@ watch(period, close)
       v-if="activeBar && anchor"
       :id="tooltipId"
       :anchor="anchor"
-      :title="activeBar.periodLabel"
-      :subtitle="`${period} · Cash flow`"
+      :title="t(activeBar.periodLabel)"
+      :subtitle="`${t(period)} · ${t('Cash flow')}`"
       :rows="[
-        { label: activeBar.label, value: formatMoney(activeBar.amount), tone: activeBar.tone },
+        { label: t(activeBar.label), value: formatMoney(activeBar.amount), tone: activeBar.tone },
       ]"
       @keep-open="keepOpen"
       @leave="scheduleClose"

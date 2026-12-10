@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { formatMoney, formatNumber, percentage, progressWidth } from '~/utils/format'
+import { percentage, progressWidth } from '~/utils/format'
 import type { BudgetCategory, Money } from '~/types/finance'
 import { computed } from 'vue'
 import { useChartTooltip } from '~/composables/useChartTooltip'
+
+const { t } = useLanguage()
+const { formatMoney, formatNumber } = useFinanceFormat()
 
 const props = defineProps<{ categories: BudgetCategory[]; spent: Money; limit: Money }>()
 const emit = defineEmits<{ manage: [] }>()
@@ -18,13 +21,13 @@ const tooltipRows = computed(() =>
   activeCategory.value
     ? [
         {
-          label: 'Spent',
+          label: t('Spent'),
           value: formatMoney(activeCategory.value.spent),
           tone: activeCategory.value.tone,
         },
-        { label: 'Budget limit', value: formatMoney(activeCategory.value.limit) },
+        { label: t('Budget limit'), value: formatMoney(activeCategory.value.limit) },
         {
-          label: 'Used',
+          label: t('Used'),
           value: `${percentage(activeCategory.value.spent, activeCategory.value.limit)}%`,
         },
       ]
@@ -35,18 +38,20 @@ const tooltipRows = computed(() =>
 <template>
   <DashboardPanel
     id="budgets"
-    title="Monthly budget"
+    :title="t('Monthly budget')"
     heading-id="budget-heading"
     class="budget-panel"
   >
-    <template #action><button class="text-button" @click="emit('manage')">Manage</button></template>
+    <template #action
+      ><button class="text-button" @click="emit('manage')">{{ t('Manage') }}</button></template
+    >
     <p class="budget-total">
       {{ formatMoney(spent, false) }} <span>/ {{ formatNumber(limit) }}</span>
     </p>
     <div
       class="budget-stack"
       role="group"
-      :aria-label="`${percentage(spent, limit)}% of total budget used`"
+      :aria-label="t('{percent}% of total budget used', { percent: percentage(spent, limit) })"
     >
       <button
         v-for="category in categories"
@@ -55,7 +60,12 @@ const tooltipRows = computed(() =>
         type="button"
         class="budget-segment-target"
         :class="{ 'is-active': activeKey === `segment-${category.name}` }"
-        :aria-label="`${category.name}: ${formatMoney(category.spent)} spent`"
+        :aria-label="
+          t('{category}: {amount} spent', {
+            category: t(category.name),
+            amount: formatMoney(category.spent),
+          })
+        "
         :style="{ width: `${(category.spent / Math.max(limit, spent, 1)) * 100}%` }"
       >
         <span class="budget-segment" :class="`tone-${category.tone}`" />
@@ -64,7 +74,7 @@ const tooltipRows = computed(() =>
     <div class="budget-categories">
       <div v-for="category in categories" :key="category.name" class="budget-category">
         <div class="budget-category-label">
-          <span><i class="dot" :class="`tone-${category.tone}`" />{{ category.name }}</span
+          <span><i class="dot" :class="`tone-${category.tone}`" />{{ t(category.name) }}</span
           ><span
             >{{ formatMoney(category.spent, false) }} / {{ formatNumber(category.limit) }}</span
           >
@@ -75,9 +85,11 @@ const tooltipRows = computed(() =>
           :class="{ 'is-active': activeKey === `progress-${category.name}` }"
           tabindex="0"
           role="progressbar"
-          :aria-label="category.name"
+          :aria-label="t(category.name)"
           :aria-valuenow="Math.min(100, percentage(category.spent, category.limit))"
-          :aria-valuetext="`${percentage(category.spent, category.limit)}% of budget used`"
+          :aria-valuetext="
+            t('{percent}% of budget used', { percent: percentage(category.spent, category.limit) })
+          "
           :aria-valuemin="0"
           :aria-valuemax="100"
         >
@@ -93,8 +105,8 @@ const tooltipRows = computed(() =>
       v-if="activeCategory && anchor"
       :id="tooltipId"
       :anchor="anchor"
-      :title="activeCategory.name"
-      subtitle="Monthly budget"
+      :title="t(activeCategory.name)"
+      :subtitle="t('Monthly budget')"
       :rows="tooltipRows"
       @keep-open="keepOpen"
       @leave="scheduleClose"

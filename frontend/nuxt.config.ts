@@ -19,15 +19,8 @@ export default defineNuxtConfig({
   ],
   app: {
     head: {
-      title: 'Orbit — Personal finance overview',
-      htmlAttrs: { lang: 'en' },
-      meta: [
-        {
-          name: 'description',
-          content:
-            'A clearer picture of your money. Track transactions, budgets, and savings with Orbit.',
-        },
-      ],
+      title: 'Orbit — Painel de finanças pessoais',
+      htmlAttrs: { lang: 'pt-BR' },
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
     },
   },

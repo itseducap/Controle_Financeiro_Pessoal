@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+const { t } = useLanguage()
+
 defineProps<{ pending: boolean; error: string }>()
 const emit = defineEmits<{ signIn: [username: string, password: string] }>()
 const username = ref('')
@@ -16,10 +18,10 @@ function submit() {
   <main class="workspace-entry">
     <section class="entry-panel" aria-labelledby="sign-in-heading">
       <img src="/favicon.svg" alt="" class="entry-mark" width="44" height="44" />
-      <h1 id="sign-in-heading">Sign in to Orbit</h1>
+      <h1 id="sign-in-heading">{{ t('Sign in to Orbit') }}</h1>
       <form class="demo-form" @submit.prevent="submit">
         <label>
-          Username
+          {{ t('Username') }}
           <input
             v-model="username"
             autocomplete="username"
@@ -29,7 +31,7 @@ function submit() {
           />
         </label>
         <label>
-          Password
+          {{ t('Password') }}
           <input
             v-model="password"
             type="password"
@@ -38,9 +40,9 @@ function submit() {
             :disabled="pending"
           />
         </label>
-        <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+        <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
         <button type="submit" class="primary-button" :disabled="pending">
-          {{ pending ? 'Signing in…' : 'Sign in' }}
+          {{ t(pending ? 'Signing in…' : 'Sign in') }}
         </button>
       </form>
     </section>

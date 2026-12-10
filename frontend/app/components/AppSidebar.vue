@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { IconName } from './AppIcon.vue'
 
+const { t } = useLanguage()
+
 defineProps<{ mobileOpen: boolean; activeSection: string; displayName: string; initials: string }>()
 const emit = defineEmits<{ navigate: [section: string]; close: []; settings: [] }>()
+
 const navigation: { label: string; icon: IconName; section: string }[] = [
   { label: 'Overview', icon: 'overview', section: 'overview' },
   { label: 'Transactions', icon: 'transactions', section: 'transactions' },
@@ -18,14 +21,14 @@ const navigation: { label: string; icon: IconName; section: string }[] = [
     id="sidebar"
     class="sidebar"
     :class="{ 'is-open': mobileOpen }"
-    aria-label="Workspace navigation"
+    :aria-label="t('Workspace navigation')"
     @keydown.esc="emit('close')"
   >
-    <a
+    <button
+      type="button"
       class="brand"
-      href="#overview"
-      aria-label="Orbit overview"
-      @click.prevent="emit('navigate', 'overview')"
+      :aria-label="t('Orbit overview')"
+      @click="emit('navigate', 'overview')"
     >
       <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
         <g transform="translate(20 20) rotate(-35)">
@@ -34,36 +37,38 @@ const navigation: { label: string; icon: IconName; section: string }[] = [
         </g>
       </svg>
       <span>orbit</span>
-    </a>
+    </button>
     <div class="workspace-label">
-      <strong>Personal workspace</strong><span>Your money, in focus.</span>
+      <strong>{{ t('Personal workspace') }}</strong
+      ><span>{{ t('Your money, in focus.') }}</span>
     </div>
-    <nav aria-label="Main navigation">
+    <nav :aria-label="t('Main navigation')">
       <button
         v-for="item in navigation"
         :key="item.section"
+        type="button"
         class="nav-item"
         :class="{ active: activeSection === item.section }"
-        :aria-current="activeSection === item.section ? 'location' : undefined"
+        :aria-pressed="activeSection === item.section"
         @click="emit('navigate', item.section)"
       >
-        <AppIcon :name="item.icon" :size="22" /><span>{{ item.label }}</span>
+        <AppIcon :name="item.icon" :size="22" /><span>{{ t(item.label) }}</span>
       </button>
     </nav>
     <div class="sidebar-bottom">
       <div class="daily-card">
-        <strong>A little clarity, daily.</strong>
-        <p>Build a healthier<br />relationship with money.</p>
+        <strong>{{ t('A little clarity, daily.') }}</strong>
+        <p>{{ t('Build a healthier') }}<br />{{ t('relationship with money.') }}</p>
         <button class="text-button" @click="emit('navigate', 'reports')">
-          Monthly report <AppIcon name="arrow" :size="18" />
+          {{ t('Monthly report') }} <AppIcon name="arrow" :size="18" />
         </button>
       </div>
-      <button class="settings-link" @click="emit('settings')">Settings</button>
+      <button class="settings-link" @click="emit('settings')">{{ t('Settings') }}</button>
       <div class="profile">
         <span class="avatar" aria-hidden="true">{{ initials }}</span>
         <div>
           <strong>{{ displayName }}</strong
-          ><span>Personal account</span>
+          ><span>{{ t('Personal account') }}</span>
         </div>
       </div>
     </div>

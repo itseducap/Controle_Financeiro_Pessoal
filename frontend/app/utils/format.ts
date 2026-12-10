@@ -1,28 +1,26 @@
 import type { Money } from '~/types/finance'
 
-// en-US preserva os separadores do SVG; centralizado para uma futura tradução pt-BR.
-const decimalFormatter = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-const integerFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
-const dateFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
+export function createFinanceFormatters(locale: string) {
+  const decimal = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  const integer = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
+  const date = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 })
 
-export function formatMoney(cents: Money, decimals = true): string {
-  return `R$ ${(decimals ? decimalFormatter : integerFormatter).format(cents / 100)}`
-}
-
-export function formatNumber(cents: Money): string {
-  return integerFormatter.format(cents / 100)
-}
-
-export function formatDate(isoDate: string): string {
-  return dateFormatter.format(new Date(`${isoDate}T12:00:00Z`))
+  return {
+    formatMoney: (cents: Money, decimals = true) =>
+      `R$ ${(decimals ? decimal : integer).format(cents / 100)}`,
+    formatNumber: (cents: Money) => integer.format(cents / 100),
+    formatDate: (isoDate: string) => date.format(new Date(`${isoDate}T12:00:00Z`)),
+    formatPercent: (value: number) => percent.format(value / 100),
+  }
 }
 
 export function percentage(value: number, total: number): number {

@@ -1,11 +1,24 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { NewAccount } from '~/types/finance'
+import {
+  accountTypes,
+  type AccountType,
+  type ManagedAccount,
+  type NewAccount,
+} from '~/types/finance'
 
-const props = defineProps<{ pending: boolean; serverErrors: string[] }>()
+const { t } = useLanguage()
+
+const props = defineProps<{
+  pending: boolean
+  serverErrors: string[]
+  initialType?: AccountType
+  account?: ManagedAccount | null
+}>()
 const emit = defineEmits<{ save: [account: NewAccount]; cancel: [] }>()
-const name = ref('')
-const description = ref('')
+const name = ref(props.account?.name ?? '')
+const description = ref(props.account?.description ?? '')
+const type = ref<AccountType>(props.account?.type ?? props.initialType ?? 'wallet')
 const openingBalance = ref<number | string>('')
 const error = ref('')
 const maxBalance = 100_000_000
@@ -23,49 +36,62 @@ function submit() {
     error.value = 'Enter an opening balance between -R$ 100,000,000 and R$ 100,000,000.'
     return
   }
-  emit('save', { name: cleanName, description: description.value.trim(), openingBalance: cents })
+  emit('save', {
+    name: cleanName,
+    description: description.value.trim(),
+    openingBalance: cents,
+    type: type.value,
+  })
 }
 </script>
 
 <template>
   <form class="demo-form" @submit.prevent="submit">
+    <label v-if="!account">
+      {{ t('Account type') }}
+      <select v-model="type" :disabled="pending">
+        <option v-for="option in accountTypes" :key="option.value" :value="option.value">
+          {{ t(option.label) }}
+        </option>
+      </select>
+    </label>
     <label>
-      Account name
+      {{ t('Account name') }}
       <input
         v-model="name"
         required
         maxlength="100"
-        placeholder="e.g. Savings"
+        :placeholder="t('e.g. Savings')"
         :disabled="pending"
       />
     </label>
     <label>
-      Description (optional)
+      {{ t('Description (optional)') }}
       <input v-model="description" maxlength="200" :disabled="pending" />
     </label>
-    <label>
-      Opening balance (BRL)
+    <label v-if="!account">
+      {{ t('Opening balance (BRL)') }}
       <input
         v-model="openingBalance"
         type="number"
         :min="-maxBalance"
         :max="maxBalance"
         step="0.01"
-        placeholder="0.00"
+        :placeholder="t('0.00')"
         inputmode="decimal"
         :disabled="pending"
       />
     </label>
-    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <p v-else-if="serverErrors.length" class="form-error" role="alert">
-      {{ serverErrors.join(' ') }}
+      {{ serverErrors.map((message) => t(message)).join(' ') }}
     </p>
     <div class="form-actions">
       <button type="button" class="secondary-button" :disabled="pending" @click="emit('cancel')">
-        Cancel
+        {{ t('Cancel') }}
       </button>
       <button type="submit" class="primary-button" :disabled="pending">
-        {{ pending ? 'Saving…' : 'Add account' }}
+        {{ t(pending ? 'Saving…' : account ? 'Save changes' : 'Add account') }}
       </button>
     </div>
   </form>

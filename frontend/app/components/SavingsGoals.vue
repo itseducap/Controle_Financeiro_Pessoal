@@ -1,17 +1,27 @@
 <script setup lang="ts">
-import { formatMoney, formatNumber, percentage, progressWidth } from '~/utils/format'
+import { percentage, progressWidth } from '~/utils/format'
 import type { SavingsGoal } from '~/types/finance'
+
+const { t } = useLanguage()
+const { formatMoney, formatNumber } = useFinanceFormat()
 
 defineProps<{ goals: SavingsGoal[] }>()
 const emit = defineEmits<{ create: [] }>()
 </script>
 
 <template>
-  <DashboardPanel id="goals" title="Savings goals" heading-id="goals-heading" class="goals-panel">
+  <DashboardPanel
+    id="goals"
+    :title="t('Savings goals')"
+    heading-id="goals-heading"
+    class="goals-panel"
+  >
     <template #action
-      ><button class="text-button" @click="emit('create')">+ New goal</button></template
+      ><button class="text-button" @click="emit('create')">{{ t('+ New goal') }}</button></template
     >
-    <p v-if="!goals.length" class="empty-state">Create a goal to start tracking your savings.</p>
+    <p v-if="!goals.length" class="empty-state">
+      {{ t('Create a goal to start tracking your savings.') }}
+    </p>
     <div v-else class="goals-list">
       <article v-for="goal in goals" :key="goal.id" class="goal">
         <div class="goal-heading">
@@ -32,7 +42,7 @@ const emit = defineEmits<{ create: [] }>()
           role="progressbar"
           :aria-label="goal.name"
           :aria-valuenow="Math.min(100, percentage(goal.saved, goal.target))"
-          :aria-valuetext="`${percentage(goal.saved, goal.target)}% saved`"
+          :aria-valuetext="t('{percent}% saved', { percent: percentage(goal.saved, goal.target) })"
           :aria-valuemin="0"
           :aria-valuemax="100"
         >

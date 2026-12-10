@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { formatDate, formatMoney } from '~/utils/format'
 import type { Transaction } from '~/types/finance'
+
+const { t } = useLanguage()
+const { formatDate, formatMoney } = useFinanceFormat()
 
 defineProps<{
   transactions: Transaction[]
@@ -9,6 +11,7 @@ defineProps<{
   loading: boolean
   error: string
   hasMore: boolean
+  dedicated?: boolean
 }>()
 const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
 </script>
@@ -16,28 +19,38 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
 <template>
   <DashboardPanel
     id="transactions"
-    title="Recent transactions"
+    :title="t(dedicated ? 'All transactions' : 'Recent transactions')"
     heading-id="transactions-heading"
     class="transactions-panel"
   >
     <template #action
-      ><button class="text-button" :disabled="searching" @click="emit('toggleAll')">
-        {{ expanded ? 'Show less' : 'View all' }}
+      ><button
+        v-if="!dedicated"
+        class="text-button"
+        :disabled="searching"
+        @click="emit('toggleAll')"
+      >
+        {{ t(expanded ? 'Show less' : 'View all') }}
       </button></template
     >
     <div class="table-scroll">
       <table>
         <caption class="sr-only">
           {{
-            searching ? 'Search results' : 'Recent transactions'
-          }}, all amounts in BRL
+            t(
+              searching ? 'Search results' : dedicated ? 'All transactions' : 'Recent transactions',
+            )
+          }},
+          {{
+            t('all amounts in BRL')
+          }}
         </caption>
         <thead>
           <tr>
-            <th scope="col">Transaction</th>
-            <th scope="col">Category</th>
-            <th scope="col">Date</th>
-            <th scope="col">Amount</th>
+            <th scope="col">{{ t('Transaction') }}</th>
+            <th scope="col">{{ t('Category') }}</th>
+            <th scope="col">{{ t('Date') }}</th>
+            <th scope="col">{{ t('Amount') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -54,28 +67,36 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
                         : 'text-purple'
                   "
                   >{{ transaction.name.charAt(0) }}</span
-                ><span>{{ transaction.name }}</span>
+                >
+                <span>{{ transaction.name }}</span>
               </div>
             </td>
-            <td>{{ transaction.category }}</td>
+            <td>{{ t(transaction.category) }}</td>
             <td>
               <time :datetime="transaction.date">{{ formatDate(transaction.date) }}</time>
             </td>
             <td class="transaction-amount" :class="{ 'text-green': transaction.kind === 'income' }">
-              {{ transaction.kind === 'income' ? '+' : '−' }} {{ formatMoney(transaction.amount) }}
+              {{ transaction.kind === 'income' ? '+' : transaction.kind === 'expense' ? '−' : '' }}
+              {{ formatMoney(transaction.amount) }}
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p v-if="loading" class="empty-state" role="status">Loading transactions…</p>
+    <p v-if="loading" class="empty-state" role="status">{{ t('Loading transactions…') }}</p>
     <div v-else-if="error" class="dashboard-notice" role="alert">
-      <span>{{ error }}</span>
-      <button type="button" class="text-button" @click="emit('loadMore')">Try again</button>
+      <span>{{ t(error) }}</span>
+      <button type="button" class="text-button" @click="emit('loadMore')">
+        {{ t('Try again') }}
+      </button>
     </div>
     <p v-else-if="!transactions.length" class="empty-state" role="status">
       {{
-        searching ? 'No transactions found. Try another name or category.' : 'No transactions yet.'
+        t(
+          searching
+            ? 'No transactions found. Try another name or category.'
+            : 'No transactions yet.',
+        )
       }}
     </p>
     <button
@@ -84,7 +105,7 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
       class="text-button transaction-more"
       @click="emit('loadMore')"
     >
-      Load more
+      {{ t('Load more') }}
     </button>
   </DashboardPanel>
 </template>

@@ -1,9 +1,9 @@
 /** Valores monetários são inteiros em centavos, inclusive nos dados de demonstração. */
 export type Money = number
 export type Tone = 'purple' | 'green' | 'peach'
-export type TransactionKind = 'income' | 'expense'
+export type TransactionKind = 'income' | 'expense' | 'transfer'
 export type ExpenseCategory = 'Housing' | 'Food & groceries' | 'Lifestyle'
-export type Category = ExpenseCategory | 'Income'
+export type Category = ExpenseCategory | 'Income' | 'Transfer'
 export type ChartPeriod = 'Month' | 'Week' | 'Year'
 
 export interface Transaction {
@@ -15,7 +15,11 @@ export interface Transaction {
   amount: Money
 }
 
-export type NewTransaction = Omit<Transaction, 'id' | 'date'>
+export type NewTransaction = Pick<Transaction, 'name' | 'amount'> & (
+    | { kind: 'income'; category: 'Income' }
+    | { kind: 'expense'; category: ExpenseCategory }
+    | { kind: 'transfer'; sourceAccountId: string; destinationAccountId: string }
+  )
 
 export interface BudgetCategory {
   name: ExpenseCategory
@@ -48,7 +52,24 @@ export interface Account {
   tone: Tone
 }
 
-export type NewAccount = Pick<Account, 'name' | 'description'> & { openingBalance: Money }
+export const accountTypes = [
+  { value: 'wallet', label: 'Wallet' },
+  { value: 'checking', label: 'Checking' },
+  { value: 'savings', label: 'Savings' },
+  { value: 'credit-card', label: 'Credit card' },
+  { value: 'investment', label: 'Investment' },
+  { value: 'other', label: 'Other' },
+] as const
+
+export type AccountType = (typeof accountTypes)[number]['value']
+export type ManagedAccount = Omit<Account, 'tone'> & {
+  id: string
+  isDefault: boolean
+  type: AccountType
+}
+export type NewAccount = Pick<ManagedAccount, 'name' | 'description' | 'type'> & {
+  openingBalance: Money
+}
 
 export interface SessionUser {
   id: string
@@ -68,7 +89,7 @@ export interface DashboardSnapshot {
     remainingBudget: Money
     incomeGrowth: number | null
   }
-  accounts: (Omit<Account, 'tone'> & { id: string; isDefault: boolean })[]
+  accounts: ManagedAccount[]
   budgets: Omit<BudgetCategory, 'tone'>[]
   goals: Omit<SavingsGoal, 'tone'>[]
   cashFlow: CashFlowPoint[]

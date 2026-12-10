@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 
-defineProps<{ mobileOpen: boolean; displayName: string; initials: string }>()
+const { t } = useLanguage()
+
+defineProps<{
+  mobileOpen: boolean
+  displayName: string
+  initials: string
+  sectionLabel: string
+  showSearch: boolean
+}>()
 const search = defineModel<string>('search', { required: true })
 const emit = defineEmits<{ toggleMenu: []; notifications: [] }>()
 const searchInput = ref<HTMLInputElement>()
@@ -20,27 +28,27 @@ onUnmounted(() => window.removeEventListener('keydown', focusSearch))
   <header class="topbar">
     <button
       class="icon-button mobile-menu"
-      aria-label="Toggle navigation"
+      :aria-label="t('Toggle navigation')"
       aria-controls="sidebar"
       :aria-expanded="mobileOpen"
       @click="emit('toggleMenu')"
     >
       <AppIcon :name="mobileOpen ? 'close' : 'menu'" />
     </button>
-    <div class="breadcrumb">Workspace <span>/</span> Overview</div>
+    <div class="breadcrumb">{{ t('Workspace') }} <span>/</span> {{ sectionLabel }}</div>
     <div class="topbar-actions">
-      <label class="search-field"
+      <label v-if="showSearch" class="search-field"
         ><AppIcon name="search" :size="18" /><input
           ref="searchInput"
           v-model="search"
           type="search"
-          placeholder="Search transactions..."
-          aria-label="Search transactions"
+          :placeholder="t('Search transactions...')"
+          :aria-label="t('Search transactions')"
         /><kbd aria-hidden="true">Ctrl K</kbd></label
       >
       <button
         class="icon-button notification-button"
-        aria-label="View notifications"
+        :aria-label="t('View notifications')"
         @click="emit('notifications')"
       >
         <AppIcon name="bell" :size="21" /><span class="notification-dot" />

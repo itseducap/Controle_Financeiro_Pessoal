@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 import type { NewSavingsGoal } from '~/types/finance'
 
+const { t } = useLanguage()
+
 defineProps<{ pending: boolean; serverErrors: string[] }>()
 const emit = defineEmits<{ save: [goal: NewSavingsGoal]; cancel: [] }>()
 const name = ref('')
@@ -31,20 +33,23 @@ function submit() {
 <template>
   <form class="demo-form" @submit.prevent="submit">
     <label
-      >Goal name<input v-model="name" required maxlength="45" placeholder="e.g. A new home"
+      >{{ t('Goal name')
+      }}<input v-model="name" required maxlength="45" :placeholder="t('e.g. A new home')"
     /></label>
     <div class="form-columns">
       <label
-        >Target (BRL)<input
+        >{{ t('Target (BRL)')
+        }}<input
           v-model="target"
           type="number"
           min="0.01"
           max="100000000"
           step="0.01"
           required
-          placeholder="0.00" /></label
+          :placeholder="t('0.00')" /></label
       ><label
-        >Already saved (BRL)<input
+        >{{ t('Already saved (BRL)')
+        }}<input
           v-model="saved"
           type="number"
           min="0"
@@ -53,16 +58,16 @@ function submit() {
           required
       /></label>
     </div>
-    <p v-if="error" role="alert" class="form-error">{{ error }}</p>
+    <p v-if="error" role="alert" class="form-error">{{ t(error) }}</p>
     <p v-else-if="serverErrors.length" class="form-error" role="alert">
-      {{ serverErrors.join(' ') }}
+      {{ serverErrors.map((message) => t(message)).join(' ') }}
     </p>
     <div class="form-actions">
       <button type="button" class="secondary-button" :disabled="pending" @click="emit('cancel')">
-        Cancel
+        {{ t('Cancel') }}
       </button>
       <button type="submit" class="primary-button" :disabled="pending">
-        {{ pending ? 'Saving…' : 'Create goal' }}
+        {{ t(pending ? 'Saving…' : 'Create goal') }}
       </button>
     </div>
   </form>

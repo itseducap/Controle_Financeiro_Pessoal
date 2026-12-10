@@ -191,6 +191,10 @@ export function useDashboard() {
     return save('/api/accounts/', 'POST', input)
   }
 
+  function editAccount(id: string, { name, description }: NewAccount) {
+    return save(`/api/accounts/${id}/`, 'PUT', { name, description })
+  }
+
   function addGoal(input: NewSavingsGoal) {
     return save('/api/goals/', 'POST', input)
   }
@@ -221,6 +225,7 @@ export function useDashboard() {
     signOut,
     addTransaction,
     addAccount,
+    editAccount,
     addGoal,
     updateBudgets,
   }

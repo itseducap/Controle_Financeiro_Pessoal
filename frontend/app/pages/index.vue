@@ -1,0 +1,466 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useDashboard } from '~/composables/useDashboard'
+import { ApiError, apiMessage } from '~/utils/api'
+import { accountTypes } from '~/types/finance'
+import type { AccountType, ManagedAccount } from '~/types/finance'
+import type { BudgetCategory, NewAccount, NewSavingsGoal, NewTransaction } from '~/types/finance'
+
+const { language, t } = useLanguage()
+const preferredLanguage = useCookie<string | null>('orbit-language', { maxAge: 31_536_000 })
+if (preferredLanguage.value === 'en-US' || preferredLanguage.value === 'pt-BR') {
+  language.value = preferredLanguage.value
+}
+watch(language, (value) => {
+  preferredLanguage.value = value
+})
+useHead(() => ({
+  htmlAttrs: { lang: language.value },
+  title: `Orbit — ${t('Personal finance overview')}`,
+  meta: [
+    {
+      name: 'description',
+      content: t(
+        'A clearer picture of your money. Track transactions, budgets, and savings with Orbit.',
+      ),
+    },
+  ],
+}))
+
+type Modal = 'transaction' | 'goal' | 'budget' | 'add-account' | 'notifications' | 'settings'
+const accountFilter = ref<AccountType | 'all'>('all')
+const editingAccount = ref<ManagedAccount | null>(null)
+const modal = ref<Modal | null>(null)
+const mobileOpen = ref(false)
+const activeSection = ref('overview')
+const accountsPage = computed(() => activeSection.value === 'accounts')
+const sectionLabel = computed(
+  () => activeSection.value.charAt(0).toUpperCase() + activeSection.value.slice(1),
+)
+const toast = ref('')
+const saving = ref(false)
+const saveErrors = ref<string[]>([])
+const signingIn = ref(false)
+const signInError = ref('')
+let toastTimeout: ReturnType<typeof setTimeout> | undefined
+const modalTitles: Record<Modal, string> = {
+  transaction: 'Add transaction',
+  goal: 'New savings goal',
+  budget: 'Manage monthly budget',
+  'add-account': 'Add account',
+  notifications: 'Notifications',
+  settings: 'Workspace settings',
+}
+
+const {
+  snapshot,
+  needsSignIn,
+  dashboardLoading,
+  dashboardError,
+  budgets,
+  goals,
+  accounts,
+  search,
+  period,
+  showAllTransactions,
+  filteredTransactions,
+  chartPoints,
+  hasMoreTransactions,
+  transactionsLoading,
+  transactionsError,
+  loadMoreTransactions,
+  refreshDashboard,
+  signIn,
+  signOut,
+  addTransaction,
+  addAccount,
+  editAccount,
+  addGoal,
+  updateBudgets,
+} = useDashboard()
+
+const visibleAccounts = computed(() =>
+  accountFilter.value === 'all'
+    ? accounts.value
+    : accounts.value.filter((account) => account.type === accountFilter.value),
+)
+const selectedType = computed(() => accountTypes.find(({ value }) => value === accountFilter.value))
+
+const monthFormatter = computed(
+  () =>
+    new Intl.DateTimeFormat(language.value, {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }),
+)
+const monthLabel = computed(() =>
+  snapshot.value
+    ? monthFormatter.value.format(new Date(`${snapshot.value.month}-01T00:00:00Z`))
+    : '',
+)
+const displayName = computed(() => snapshot.value?.user.displayName ?? '')
+const initials = computed(() =>
+  displayName.value
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join('')
+    .toUpperCase(),
+)
+
+function openModal(nextModal: Modal) {
+  editingAccount.value = null
+  saveErrors.value = []
+  modal.value = nextModal
+}
+
+function closeModal() {
+  if (!saving.value) modal.value = null
+}
+
+function selectSection(section: string) {
+  mobileOpen.value = false
+  if (activeSection.value === section) return
+  activeSection.value = section
+  search.value = ''
+  showAllTransactions.value = section === 'transactions'
+  window.scrollTo(0, 0)
+}
+
+function confirmAction(message: string) {
+  modal.value = null
+  toast.value = message
+  clearTimeout(toastTimeout)
+  toastTimeout = setTimeout(() => {
+    toast.value = ''
+  }, 4500)
+}
+
+function openSettings() {
+  openModal('settings')
+  mobileOpen.value = false
+}
+
+async function submitLogin(username: string, password: string) {
+  if (signingIn.value) return
+  signingIn.value = true
+  signInError.value = ''
+  try {
+    await signIn(username, password)
+  } catch (error) {
+    signInError.value = apiMessage(error, 'Unable to sign in. Try again.')
+  } finally {
+    signingIn.value = false
+  }
+}
+
+async function submitSave(write: () => Promise<unknown>, message: string) {
+  if (saving.value) return
+  saving.value = true
+  saveErrors.value = []
+  try {
+    await write()
+    confirmAction(message)
+    void refreshDashboard()
+  } catch (error) {
+    saveErrors.value =
+      error instanceof ApiError && error.details.fields
+        ? Object.values(error.details.fields)
+        : [apiMessage(error, 'Unable to save your changes. Try again.')]
+  } finally {
+    saving.value = false
+  }
+}
+
+function saveTransaction(transaction: NewTransaction) {
+  void submitSave(() => addTransaction(transaction), 'Transaction added.')
+}
+
+function saveGoal(goal: NewSavingsGoal) {
+  void submitSave(() => addGoal(goal), 'Savings goal created.')
+}
+
+function saveAccount(account: NewAccount) {
+  if (editingAccount.value) {
+    const id = editingAccount.value.id
+    void submitSave(() => editAccount(id, account), 'Account updated.')
+    return
+  }
+  if (accountsPage.value && accountFilter.value !== 'all') {
+    void submitSave(async () => {
+      await addAccount(account)
+      accountFilter.value = account.type
+    }, 'Account added.')
+    return
+  }
+  void submitSave(() => addAccount(account), 'Account added.')
+}
+
+function openEditAccount(account: ManagedAccount) {
+  openModal('add-account')
+  editingAccount.value = account
+}
+
+function saveBudget(limits: Pick<BudgetCategory, 'name' | 'limit'>[]) {
+  void submitSave(() => updateBudgets(limits), 'Budget limits updated.')
+}
+
+async function submitLogout() {
+  if (saving.value) return
+  saving.value = true
+  saveErrors.value = []
+  try {
+    await signOut()
+  } catch (error) {
+    saveErrors.value = [apiMessage(error, 'Unable to sign out. Try again.')]
+  } finally {
+    saving.value = false
+  }
+}
+
+watch(needsSignIn, (required) => {
+  if (!required) return
+  modal.value = null
+  mobileOpen.value = false
+  activeSection.value = 'overview'
+  toast.value = ''
+  signInError.value = ''
+})
+onMounted(refreshDashboard)
+onUnmounted(() => clearTimeout(toastTimeout))
+</script>
+
+<template>
+  <SignInForm v-if="needsSignIn" :pending="signingIn" :error="signInError" @sign-in="submitLogin" />
+  <main v-else-if="!snapshot" class="workspace-entry">
+    <section class="entry-panel" aria-labelledby="load-heading">
+      <h1 id="load-heading">Orbit</h1>
+      <p v-if="dashboardError" class="form-error" role="alert">{{ t(dashboardError) }}</p>
+      <p v-else class="form-note" role="status">{{ t('Loading your dashboard…') }}</p>
+      <button v-if="dashboardError" type="button" class="primary-button" @click="refreshDashboard">
+        {{ t('Try again') }}
+      </button>
+    </section>
+  </main>
+  <div v-else class="dashboard-shell" :class="{ 'accounts-shell': accountsPage }">
+    <a href="#main-content" class="skip-link">{{ t('Skip to main content') }}</a>
+    <AppSidebar
+      :mobile-open="mobileOpen"
+      :active-section="activeSection"
+      :display-name="displayName"
+      :initials="initials"
+      @navigate="selectSection"
+      @close="mobileOpen = false"
+      @settings="openSettings"
+    />
+    <nav v-if="accountsPage" class="account-type-nav" :aria-label="t('Account types')">
+      <h2>{{ t('Account types') }}</h2>
+      <button type="button" :aria-pressed="accountFilter === 'all'" @click="accountFilter = 'all'">
+        {{ t('All accounts') }}
+      </button>
+      <button
+        v-for="type in accountTypes"
+        :key="type.value"
+        type="button"
+        :aria-pressed="accountFilter === type.value"
+        @click="accountFilter = type.value"
+      >
+        {{ t(type.label) }}
+      </button>
+    </nav>
+    <main id="main-content" class="main-content">
+      <AppTopbar
+        v-model:search="search"
+        :section-label="t(sectionLabel)"
+        :show-search="activeSection === 'overview' || activeSection === 'transactions'"
+        :mobile-open="mobileOpen"
+        :display-name="displayName"
+        :initials="initials"
+        @toggle-menu="mobileOpen = !mobileOpen"
+        @notifications="openModal('notifications')"
+      />
+      <AccountsPanel
+        v-if="accountsPage"
+        :accounts="visibleAccounts"
+        :filter-label="selectedType?.label"
+        :error="dashboardError"
+        @add="openModal('add-account')"
+        @edit="openEditAccount"
+        @retry="refreshDashboard"
+      />
+      <template v-else>
+        <section class="page-heading" aria-labelledby="page-title">
+          <div>
+            <h1 id="page-title">
+              {{
+                t(activeSection === 'overview' ? 'Your money. A clearer picture.' : sectionLabel)
+              }}
+            </h1>
+            <p v-if="activeSection === 'overview'">
+              {{
+                t('Welcome back, {name}. Here’s where you stand this month.', {
+                  name: displayName,
+                })
+              }}
+            </p>
+          </div>
+          <div class="heading-actions">
+            <span class="month-label">{{ monthLabel }}</span>
+            <button
+              v-if="activeSection === 'overview' || activeSection === 'transactions'"
+              class="primary-button"
+              @click="openModal('transaction')"
+            >
+              <AppIcon name="plus" :size="16" />{{ t('Add transaction') }}
+            </button>
+          </div>
+        </section>
+        <div v-if="dashboardError" class="dashboard-notice" role="alert">
+          <span>{{ t(dashboardError) }}</span>
+          <button type="button" class="text-button" @click="refreshDashboard">
+            {{ t('Retry refresh') }}
+          </button>
+        </div>
+        <SummaryCards
+          v-if="activeSection === 'overview'"
+          :balance="snapshot.summary.balance"
+          :income="snapshot.summary.income"
+          :expenses="snapshot.summary.expenses"
+          :net-cash-flow="snapshot.summary.netCashFlow"
+          :remaining-budget="snapshot.summary.remainingBudget"
+          :income-growth="snapshot.summary.incomeGrowth"
+          :account-count="accounts.length"
+        />
+        <div :class="{ 'dashboard-grid': activeSection === 'overview' }">
+          <CashFlowChart
+            v-if="activeSection === 'overview' || activeSection === 'reports'"
+            v-model:period="period"
+            :points="chartPoints"
+            :net-cash-flow="snapshot.summary.netCashFlow"
+            :loading="dashboardLoading && snapshot.period !== period"
+          />
+          <MonthlyBudget
+            v-if="activeSection === 'overview' || activeSection === 'budgets'"
+            :categories="budgets"
+            :spent="snapshot.summary.expenses"
+            :limit="snapshot.summary.budgetLimit"
+            @manage="openModal('budget')"
+          />
+          <TransactionTable
+            v-if="activeSection === 'overview' || activeSection === 'transactions'"
+            :dedicated="activeSection === 'transactions'"
+            :transactions="filteredTransactions"
+            :expanded="showAllTransactions"
+            :searching="Boolean(search.trim())"
+            :loading="transactionsLoading"
+            :error="transactionsError"
+            :has-more="hasMoreTransactions"
+            @toggle-all="showAllTransactions = !showAllTransactions"
+            @load-more="loadMoreTransactions"
+          />
+          <SavingsGoals
+            v-if="activeSection === 'overview' || activeSection === 'goals'"
+            :goals="goals"
+            @create="openModal('goal')"
+          />
+        </div>
+        <footer class="dashboard-footer">
+          <span>{{ t('All amounts in BRL') }}</span>
+        </footer>
+      </template>
+    </main>
+    <BaseModal
+      v-if="modal"
+      :key="modal"
+      :title="t(modal === 'add-account' && editingAccount ? 'Edit account' : modalTitles[modal])"
+      :busy="saving"
+      @close="closeModal"
+    >
+      <AccountForm
+        v-if="modal === 'add-account'"
+        :initial-type="accountsPage ? selectedType?.value : undefined"
+        :account="editingAccount"
+        :pending="saving"
+        :server-errors="saveErrors"
+        @save="saveAccount"
+        @cancel="accountsPage ? closeModal() : openSettings()"
+      />
+      <TransactionForm
+        v-else-if="modal === 'transaction'"
+        :accounts="accounts"
+        :pending="saving"
+        :server-errors="saveErrors"
+        @save="saveTransaction"
+        @cancel="closeModal"
+      />
+      <GoalForm
+        v-else-if="modal === 'goal'"
+        :pending="saving"
+        :server-errors="saveErrors"
+        @save="saveGoal"
+        @cancel="closeModal"
+      />
+      <BudgetForm
+        v-else-if="modal === 'budget'"
+        :categories="budgets"
+        :pending="saving"
+        :server-errors="saveErrors"
+        @save="saveBudget"
+        @cancel="closeModal"
+      />
+      <div v-else-if="modal === 'notifications'" class="information-content">
+        <span class="goal-icon text-green"><AppIcon name="check" /></span>
+        <h3>{{ t('You’re all caught up.') }}</h3>
+        <p>{{ t('There are no notifications to display.') }}</p>
+      </div>
+      <div v-else-if="modal === 'settings'" class="settings-content">
+        <dl>
+          <div class="demo-form">
+            <dt>
+              <label for="orbit-language">{{ t('Language') }}</label>
+            </dt>
+            <dd>
+              <select id="orbit-language" v-model="language">
+                <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
+                <option value="en-US" lang="en-US">English</option>
+              </select>
+            </dd>
+          </div>
+          <div>
+            <dt>{{ t('Currency') }}</dt>
+            <dd>{{ t('Brazilian real (BRL)') }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('Appearance') }}</dt>
+            <dd>{{ t('Orbit dark') }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('Reference month') }}</dt>
+            <dd>{{ monthLabel }}</dd>
+          </div>
+        </dl>
+        <p v-if="saveErrors.length" class="form-error" role="alert">
+          {{ saveErrors.map((message) => t(message)).join(' ') }}
+        </p>
+        <div class="form-actions">
+          <button type="button" class="secondary-button" :disabled="saving" @click="submitLogout">
+            {{ t(saving ? 'Signing out…' : 'Sign out') }}
+          </button>
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="saving"
+            @click="openModal('add-account')"
+          >
+            <AppIcon name="plus" :size="16" />{{ t('Add account') }}
+          </button>
+        </div>
+      </div>
+    </BaseModal>
+    <div class="toast-region" role="status" aria-live="polite">
+      <div v-if="toast" class="toast"><AppIcon name="check" :size="18" />{{ t(toast) }}</div>
+    </div>
+  </div>
+</template>

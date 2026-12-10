@@ -1,8 +1,19 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { ExpenseCategory, NewTransaction, TransactionKind } from '~/types/finance'
+import type {
+  ExpenseCategory,
+  ManagedAccount,
+  NewTransaction,
+  TransactionKind,
+} from '~/types/finance'
 
-defineProps<{ pending: boolean; serverErrors: string[] }>()
+const { t } = useLanguage()
+
+const props = defineProps<{
+  pending: boolean
+  serverErrors: string[]
+  accounts: ManagedAccount[]
+}>()
 const emit = defineEmits<{ save: [transaction: NewTransaction]; cancel: [] }>()
 const name = ref('')
 const amount = ref<number | string>('')
@@ -10,67 +21,122 @@ const kind = ref<TransactionKind>('expense')
 const category = ref<ExpenseCategory>('Food & groceries')
 const categories: ExpenseCategory[] = ['Housing', 'Food & groceries', 'Lifestyle']
 const error = ref('')
+const sourceAccountId = ref('')
+const destinationAccountId = ref('')
 
 function submit() {
+  if (props.pending) return
   error.value = ''
   const cents = Math.round(Number(amount.value) * 100)
   if (!name.value.trim() || !Number.isSafeInteger(cents) || cents <= 0 || cents > 100000000) {
     error.value = 'Enter a name and an amount between R$ 0.01 and R$ 1,000,000.'
     return
   }
-  emit('save', {
-    name: name.value.trim(),
-    amount: cents,
-    kind: kind.value,
-    category: kind.value === 'income' ? 'Income' : category.value,
-  })
+  const details = { name: name.value.trim(), amount: cents }
+  if (kind.value === 'transfer') {
+    if (
+      !sourceAccountId.value ||
+      !destinationAccountId.value ||
+      sourceAccountId.value === destinationAccountId.value
+    ) {
+      error.value = 'Choose two different accounts for the transfer.'
+      return
+    }
+    emit('save', {
+      ...details,
+      kind: 'transfer',
+      sourceAccountId: sourceAccountId.value,
+      destinationAccountId: destinationAccountId.value,
+    })
+  } else if (kind.value === 'income') {
+    emit('save', { ...details, kind: 'income', category: 'Income' })
+  } else {
+    emit('save', { ...details, kind: 'expense', category: category.value })
+  }
 }
 </script>
 
 <template>
   <form class="demo-form" @submit.prevent="submit">
     <label
-      >Description<input
+      >{{ t('Description')
+      }}<input
         v-model="name"
         required
         maxlength="60"
-        placeholder="e.g. Coffee with friends"
+        :placeholder="t('e.g. Coffee with friends')"
         autocomplete="off"
     /></label>
     <div class="form-columns">
       <label
-        >Type<select v-model="kind">
-          <option value="expense">Expense</option>
-          <option value="income">Income</option>
+        >{{ t('Type')
+        }}<select v-model="kind">
+          <option value="expense">{{ t('Expense') }}</option>
+          <option value="income">{{ t('Income') }}</option>
+          <option value="transfer" :disabled="accounts.length < 2">{{ t('Transfer') }}</option>
         </select></label
       ><label
-        >Amount (BRL)<input
+        >{{ t('Amount (BRL)')
+        }}<input
           v-model="amount"
           type="number"
           required
           min="0.01"
           max="1000000"
           step="0.01"
-          placeholder="0.00"
+          :placeholder="t('0.00')"
           inputmode="decimal"
       /></label>
     </div>
     <label v-if="kind === 'expense'"
-      >Category<select v-model="category">
-        <option v-for="option in categories" :key="option">{{ option }}</option>
+      >{{ t('Category')
+      }}<select v-model="category">
+        <option v-for="option in categories" :key="option" :value="option">{{ t(option) }}</option>
       </select></label
     >
-    <p class="form-note">This transaction will be dated today and added to your default account.</p>
-    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+    <div v-if="kind === 'transfer'" class="form-columns">
+      <label>
+        {{ t('Source account') }}
+        <select v-model="sourceAccountId" required>
+          <option value="" disabled>{{ t('Choose an account') }}</option>
+          <option
+            v-for="account in accounts"
+            :key="account.id"
+            :value="account.id"
+            :disabled="account.id === destinationAccountId"
+          >
+            {{ account.name }}
+          </option>
+        </select>
+      </label>
+      <label>
+        {{ t('Destination account') }}
+        <select v-model="destinationAccountId" required>
+          <option value="" disabled>{{ t('Choose an account') }}</option>
+          <option
+            v-for="account in accounts"
+            :key="account.id"
+            :value="account.id"
+            :disabled="account.id === sourceAccountId"
+          >
+            {{ account.name }}
+          </option>
+        </select>
+      </label>
+    </div>
+    <p v-if="kind !== 'transfer'" class="form-note">
+      {{ t('This transaction will be dated today and added to your default account.') }}
+    </p>
+    <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <p v-else-if="serverErrors.length" class="form-error" role="alert">
-      {{ serverErrors.join(' ') }}
+      {{ serverErrors.map((message) => t(message)).join(' ') }}
     </p>
     <div class="form-actions">
       <button type="button" class="secondary-button" :disabled="pending" @click="emit('cancel')">
-        Cancel
+        {{ t('Cancel') }}
       </button>
       <button type="submit" class="primary-button" :disabled="pending">
-        {{ pending ? 'Saving…' : 'Add transaction' }}
+        {{ t(pending ? 'Saving…' : 'Add transaction') }}
       </button>
     </div>
   </form>
