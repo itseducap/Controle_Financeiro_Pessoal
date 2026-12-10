@@ -7,7 +7,7 @@ const props = defineProps<{
   anchor: Element
   title: string
   subtitle?: string
-  rows: { label: string; value: string; tone?: Tone }[]
+  rows: { label: string; value: string; tone?: Tone | 'expense' }[]
 }>()
 const emit = defineEmits<{ keepOpen: []; leave: [] }>()
 const tooltip = ref<HTMLDivElement>()

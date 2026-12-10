@@ -13,7 +13,7 @@ const { tooltipId, activeKey, anchor, triggerBindings, keepOpen, scheduleClose, 
   useChartTooltip()
 const series = [
   { key: 'income', label: 'Income', tone: 'green', offset: -27 },
-  { key: 'expenses', label: 'Expenses', tone: 'purple', offset: 3 },
+  { key: 'expenses', label: 'Expenses', tone: 'expense', offset: 3 },
 ] as const
 // O teto se ajusta ao período, com três intervalos arredondados no eixo vertical.
 const ceiling = computed(() => {

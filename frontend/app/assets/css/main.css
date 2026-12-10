@@ -16,7 +16,9 @@
   --color-positive: #206252;
   --color-negative: #8d4231;
   --color-chart-income: #4a8f80;
-  --color-chart-expense: #6395c8;
+  --color-expense: #a32e3d;
+  --color-chart-expense: #c34d59;
+  --color-chart-category-blue: #6395c8;
   --color-chart-neutral: #bd795f;
   --color-success-surface: #e0eee8;
   --color-backdrop: rgb(31 39 45 / 55%);
@@ -1430,8 +1432,11 @@ th:last-child {
 .text-peach {
   color: var(--color-negative);
 }
+.text-expense {
+  color: var(--color-expense);
+}
 .tone-purple {
-  background-color: var(--color-chart-expense);
+  background-color: var(--color-chart-category-blue);
 }
 .tone-green {
   background-color: var(--color-chart-income);

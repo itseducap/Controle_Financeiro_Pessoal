@@ -62,8 +62,8 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
                   :class="
                     transaction.kind === 'income'
                       ? 'text-green'
-                      : transaction.category === 'Lifestyle'
-                        ? 'text-peach'
+                      : transaction.kind === 'expense'
+                        ? 'text-expense'
                         : 'text-purple'
                   "
                   >{{ transaction.name.charAt(0) }}</span
@@ -80,7 +80,13 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
             <td>
               <time :datetime="transaction.date">{{ formatDate(transaction.date) }}</time>
             </td>
-            <td class="transaction-amount" :class="{ 'text-green': transaction.kind === 'income' }">
+            <td
+              class="transaction-amount"
+              :class="{
+                'text-green': transaction.kind === 'income',
+                'text-expense': transaction.kind === 'expense',
+              }"
+            >
               {{ transaction.kind === 'income' ? '+' : transaction.kind === 'expense' ? '−' : '' }}
               {{ formatMoney(transaction.amount) }}
             </td>

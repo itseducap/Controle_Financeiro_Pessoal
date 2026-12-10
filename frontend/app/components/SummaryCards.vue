@@ -49,9 +49,9 @@ defineProps<{
     <article class="summary-card">
       <div class="summary-label">
         <h2>{{ t('Expenses') }}</h2>
-        <AppIcon name="arrow" class="text-peach" />
+        <AppIcon name="arrow" class="text-expense" />
       </div>
-      <p class="summary-value">{{ formatMoney(expenses) }}</p>
+      <p class="summary-value text-expense">{{ formatMoney(expenses) }}</p>
       <p class="summary-detail" :class="{ 'text-peach': remainingBudget < 0 }">
         {{ formatMoney(Math.abs(remainingBudget)) }}
         {{ t(remainingBudget >= 0 ? 'left in your budget' : 'over your budget') }}
