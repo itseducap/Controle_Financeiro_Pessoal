@@ -117,18 +117,12 @@ class Transacao(models.Model):
         raise NotImplementedError
 
     def preparar_meta(self, valor):
-        if valor is None:
-            self.meta = None
-            return
-        meta_id = self._ler_id(valor)
-        self.meta = MetaFinanceira.objects.select_for_update().filter(
-            pk=meta_id, usuario=self.usuario,
-        ).first() if meta_id is not None else None
-        if self.meta is None:
+        if valor is not None:
             raise TransacaoInvalida(
                 "Check the submitted values.",
-                fields={"goalId": "Choose one of your savings goals."},
+                fields={"goalId": "Savings goals can only be funded with a transfer to their savings account."},
             )
+        self.meta = None
 
     @staticmethod
     def _ler_id(valor):
@@ -168,9 +162,7 @@ class Transacao(models.Model):
                     raise TransacaoInvalida(mensagem, status=409)
             elif not conta.alterar_saldo(variacao):
                 raise TransacaoInvalida("The account balance could not be updated.", status=409)
-        # Os débitos e créditos de uma transferência se cancelam.
-        variacao_meta = sum(alteracoes.values(), Decimal("0"))
-        if self.meta is not None and variacao_meta and not self.meta.atualizar_valor_atual(variacao_meta):
+        if self.meta is not None and not self.meta.atualizar_valor_atual(self.valor):
             raise TransacaoInvalida("The savings goal could not be updated.", status=409)
 
 
@@ -247,3 +239,17 @@ class Transferencia(Transacao):
 
     def preparar_categoria(self, dados):
         self.categoria = None
+
+    def preparar_meta(self, valor):
+        if valor is None or self.pagamento_fatura:
+            super().preparar_meta(valor)
+            return
+        meta_id = self._ler_id(valor)
+        self.meta = MetaFinanceira.objects.select_for_update().filter(
+            pk=meta_id, usuario=self.usuario, conta_id=self.conta_destino_id,
+        ).first()
+        if self.meta is None:
+            raise TransacaoInvalida(
+                "Check the submitted values.",
+                fields={"goalId": "Choose the goal linked to the destination savings account."},
+            )

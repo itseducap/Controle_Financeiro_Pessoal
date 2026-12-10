@@ -76,6 +76,8 @@ export const initialGoals: SavingsGoal[] = [
     description: 'Peace of mind, one step at a time.',
     saved: 1200000,
     target: 2000000,
+    accountId: 'emergency-savings',
+    accountName: 'Emergency savings',
     tone: 'purple',
   },
   {
@@ -84,6 +86,8 @@ export const initialGoals: SavingsGoal[] = [
     description: 'A little closer to your next chapter.',
     saved: 450000,
     target: 1000000,
+    accountId: 'travel-savings',
+    accountName: 'Travel savings',
     tone: 'green',
   },
 ]

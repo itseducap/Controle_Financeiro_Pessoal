@@ -203,6 +203,18 @@ export const portuguese: Record<string, string> = {
   'Load more': 'Carregar mais',
   'Savings goals': 'Metas de economia',
   'Savings goal (optional)': 'Meta de economia (opcional)',
+  'Savings account: {name}': 'Conta poupança: {name}',
+  'Orbit creates a savings account for this goal. Transfer money to that account and select the goal to add to its progress.':
+    'O Orbit cria uma conta poupança para esta meta. Transfira dinheiro para essa conta e selecione a meta para atualizar o progresso.',
+  'Savings goals can only be funded with a transfer to their savings account.':
+    'Só é possível contribuir para uma meta por meio de uma transferência para a poupança vinculada.',
+  'Choose the goal linked to the destination savings account.':
+    'Escolha a meta vinculada à conta poupança de destino.',
+  'Fund this goal with a transfer to its savings account.':
+    'Contribua para esta meta com uma transferência para a conta poupança vinculada.',
+  'Enter a goal name.': 'Informe o nome da meta.',
+  'Enter a valid savings target.': 'Informe um valor válido para a meta.',
+  'Enter a goal name and a valid savings target.': 'Informe um nome e um valor válido para a meta.',
   'Savings goal: {name}': 'Meta: {name}',
   'No savings goal': 'Sem meta',
   'No savings goals yet': 'Ainda não há metas de economia',

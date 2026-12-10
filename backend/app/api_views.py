@@ -166,6 +166,14 @@ def transaction_data(entry):
     }
 
 
+def goal_data(goal):
+    return {
+        "id": str(goal.pk), "name": goal.nome, "description": "",
+        "saved": cents(goal.valor_atual), "target": cents(goal.valor_alvo),
+        "accountId": str(goal.conta_id), "accountName": goal.conta.nome,
+    }
+
+
 @never_cache
 @require_http_methods(["GET"])
 def csrf_token(request):
@@ -317,9 +325,10 @@ def dashboard(request):
         total_limit += limit
         budgets.append({"name": name, "spent": spent, "limit": limit})
 
-    goals = [{
-        "id": str(goal.pk), "name": goal.nome, "description": "", "saved": cents(goal.valor_atual), "target": cents(goal.valor_alvo),
-    } for goal in MetaFinanceira.objects.filter(usuario=user).order_by("pk")]
+    goals = [
+        goal_data(goal)
+        for goal in MetaFinanceira.objects.filter(usuario=user).select_related("conta").order_by("pk")
+    ]
 
     anchor = today
     if period == "Week":
@@ -481,15 +490,18 @@ def goals(request):
     body = json_object(request)
     if body is None:
         return error(400, "validation_error", "Send a valid JSON object.", {"body": "Invalid JSON."})
-    name = body.get("name")
-    try:
-        target, saved = money(body.get("target")), money(body.get("saved", 0))
-    except (ValueError, InvalidOperation):
-        return error(400, "validation_error", "Check the submitted values.", {"target": "Enter valid amounts."})
-    if not isinstance(name, str) or not name.strip() or target <= 0 or saved < 0 or saved > target:
-        return error(400, "validation_error", "Check the submitted values.", {"name": "Enter a name and savings between zero and the target."})
-    goal = MetaFinanceira.objects.create(usuario=user, nome=name.strip(), valor_alvo=target, valor_atual=saved, data_limite=timezone.localdate() + timedelta(days=365))
-    return JsonResponse({"id": str(goal.pk), "name": goal.nome, "description": "", "saved": cents(goal.valor_atual), "target": cents(goal.valor_alvo)}, status=201)
+    name, target = body.get("name"), body.get("target")
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
+        return error(400, "validation_error", "Check the submitted values.", {"name": "Enter a goal name."})
+    if type(target) is not int or not 1 <= target <= 10_000_000_000:
+        return error(400, "validation_error", "Check the submitted values.", {"target": "Enter a valid savings target."})
+    if body.get("saved", 0) != 0:
+        return error(400, "validation_error", "Fund this goal with a transfer to its savings account.")
+    goal = MetaFinanceira.criar_com_poupanca(
+        usuario=user, nome=name.strip(), valor_alvo=money(target),
+        data_limite=timezone.localdate() + timedelta(days=365),
+    )
+    return JsonResponse(goal_data(goal), status=201)
 
 
 @never_cache

@@ -30,6 +30,7 @@ const emit = defineEmits<{ create: [] }>()
           /></span>
           <div>
             <h3>{{ goal.name }}</h3>
+            <p>{{ t('Savings account: {name}', { name: goal.accountName }) }}</p>
             <p v-if="goal.description">{{ goal.description }}</p>
           </div>
         </div>

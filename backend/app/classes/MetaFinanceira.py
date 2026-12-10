@@ -1,10 +1,12 @@
 from decimal import Decimal
-from django.db import models
+from django.db import models, transaction
 from django.db.models import F
 
+from .Conta import Poupanca
 from .Usuario import Usuario
 
 class MetaFinanceira(models.Model):
+    conta = models.OneToOneField(Poupanca, on_delete=models.CASCADE, related_name="meta_financeira")
     usuario = models.ForeignKey(
         Usuario,
         on_delete=models.CASCADE,
@@ -23,6 +25,15 @@ class MetaFinanceira(models.Model):
 
     def __str__(self) -> str:
         return self.nome
+
+    @classmethod
+    @transaction.atomic
+    def criar_com_poupanca(cls, *, usuario, nome, valor_alvo, data_limite):
+        conta = Poupanca.objects.create(usuario=usuario, nome=nome[:100])
+        return cls.objects.create(
+            usuario=usuario, conta=conta, nome=nome,
+            valor_alvo=valor_alvo, data_limite=data_limite,
+        )
 
     def atualizar_valor_atual(self, variacao: Decimal) -> bool:
         limite = Decimal("9999999999.99")

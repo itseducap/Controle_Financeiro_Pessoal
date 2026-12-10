@@ -16,11 +16,11 @@ export interface Transaction {
   goal?: Pick<SavingsGoal, 'id' | 'name'> | null
 }
 
-export type NewTransaction = Pick<Transaction, 'name' | 'amount'> & { goalId?: string } &
+export type NewTransaction = Pick<Transaction, 'name' | 'amount'> &
   (
     | { kind: 'income'; category: 'Income'; accountId: string }
     | { kind: 'expense'; category: ExpenseCategory; accountId: string }
-    | { kind: 'transfer'; sourceAccountId: string; destinationAccountId: string }
+    | { kind: 'transfer'; sourceAccountId: string; destinationAccountId: string; goalId?: string }
     | { kind: 'bill-payment'; sourceAccountId: string; destinationAccountId: string }
   )
 
@@ -37,10 +37,12 @@ export interface SavingsGoal {
   description: string
   saved: Money
   target: Money
+  accountId: string
+  accountName: string
   tone: Tone
 }
 
-export type NewSavingsGoal = Pick<SavingsGoal, 'name' | 'saved' | 'target'>
+export type NewSavingsGoal = Pick<SavingsGoal, 'name' | 'target'>
 
 export interface CashFlowPoint {
   label: string

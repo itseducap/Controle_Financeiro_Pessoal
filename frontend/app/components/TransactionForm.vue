@@ -30,6 +30,20 @@ const destinations = computed(() => (isPayment.value ? cards.value : cashAccount
 const paymentCard = computed(() =>
   cards.value.find((card) => card.id === destinationAccountId.value),
 )
+const eligibleGoals = computed(() => {
+  if (
+    kind.value !== 'transfer' ||
+    !destinationAccountId.value ||
+    sourceAccountId.value === destinationAccountId.value
+  )
+    return []
+  return props.goals.filter((goal) => goal.accountId === destinationAccountId.value)
+})
+
+watch(eligibleGoals, (goals) => {
+  if (!goals.some((goal) => goal.id === goalId.value)) goalId.value = ''
+})
+
 watch(
   eligibleAccounts,
   (accounts) => {
@@ -78,7 +92,7 @@ function submit() {
     error.value = 'Enter a name and an amount between R$ 0.01 and R$ 1,000,000.'
     return
   }
-  const details = { name: name.value.trim(), amount: cents, goalId: goalId.value || undefined }
+  const details = { name: name.value.trim(), amount: cents }
   if (kind.value === 'transfer' || kind.value === 'bill-payment') {
     if (
       !sourceAccountId.value ||
@@ -94,7 +108,10 @@ function submit() {
       destinationAccountId: destinationAccountId.value,
     }
     if (kind.value === 'bill-payment') emit('save', { ...transfer, kind: 'bill-payment' })
-    else emit('save', { ...transfer, kind: 'transfer' })
+    else {
+      const goal = eligibleGoals.value.find((item) => item.id === goalId.value)
+      emit('save', { ...transfer, kind: 'transfer', goalId: goal?.id })
+    }
   } else if (!accountId.value) {
     error.value = 'Choose one of your active accounts.'
   } else if (kind.value === 'income') {
@@ -205,11 +222,13 @@ function submit() {
     <p v-if="isPayment && paymentCard?.billDue != null" class="form-note">
       {{ t('Outstanding bill: {amount}', { amount: formatMoney(paymentCard.billDue) }) }}
     </p>
-    <label>
+    <label v-if="eligibleGoals.length">
       {{ t('Savings goal (optional)') }}
-      <select v-model="goalId" :disabled="pending || goals.length === 0">
+      <select v-model="goalId" :disabled="pending">
         <option value="">{{ t('No savings goal') }}</option>
-        <option v-for="goal in goals" :key="goal.id" :value="goal.id">{{ goal.name }}</option>
+        <option v-for="goal in eligibleGoals" :key="goal.id" :value="goal.id">
+          {{ goal.name }}
+        </option>
       </select>
     </label>
     <p v-if="!needsTwoAccounts" class="form-note">
