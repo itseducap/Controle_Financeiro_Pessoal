@@ -26,7 +26,7 @@ defineProps<{
       <div class="summary-detail">
         <span :class="netCashFlow >= 0 ? 'text-green' : 'text-peach'"
           >{{ netCashFlow >= 0 ? '+' : '−' }} {{ formatMoney(Math.abs(netCashFlow)) }}
-          {{ t('this month') }}</span
+          {{ t('in the selected month') }}</span
         ><span>{{
           t(accountCount === 1 ? 'Across {count} account' : 'Across {count} accounts', {
             count: accountCount,

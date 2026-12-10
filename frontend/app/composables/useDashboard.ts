@@ -12,6 +12,7 @@ import type {
   TransactionPage,
 } from '~/types/finance'
 import { ApiError, apiMessage, createApiClient } from '~/utils/api'
+import { financeToday } from '~/utils/format'
 
 const budgetTones: Record<BudgetCategory['name'], Tone> = {
   Housing: 'purple',
@@ -29,6 +30,7 @@ export function useDashboard() {
   const dashboardError = ref('')
   const search = ref('')
   const period = ref<ChartPeriod>('Month')
+  const referenceMonth = ref(financeToday().slice(0, 7))
   const showAllTransactions = ref(false)
   const listedTransactions = ref<Transaction[]>([])
   const transactionPage = ref(0)
@@ -39,8 +41,13 @@ export function useDashboard() {
   let transactionRequest = 0
 
   const listMode = computed(() => Boolean(search.value.trim()) || showAllTransactions.value)
+  const monthReady = computed(() => snapshot.value?.month === referenceMonth.value)
   const filteredTransactions = computed(() =>
-    listMode.value ? listedTransactions.value : (snapshot.value?.recentTransactions ?? []),
+    listMode.value
+      ? listedTransactions.value
+      : monthReady.value
+        ? (snapshot.value?.recentTransactions ?? [])
+        : [],
   )
   const accounts = computed(() =>
     (snapshot.value?.accounts ?? []).map((account, index) => ({
@@ -61,7 +68,9 @@ export function useDashboard() {
     })),
   )
   const chartPoints = computed(() =>
-    snapshot.value?.period === period.value ? snapshot.value.cashFlow : [],
+    snapshot.value?.month === referenceMonth.value && snapshot.value.period === period.value
+      ? snapshot.value.cashFlow
+      : [],
   )
 
   function resetTransactions() {
@@ -83,6 +92,7 @@ export function useDashboard() {
     search.value = ''
     showAllTransactions.value = false
     period.value = 'Month'
+    referenceMonth.value = financeToday().slice(0, 7)
     resetTransactions()
     api.clearCsrf()
   }
@@ -103,7 +113,7 @@ export function useDashboard() {
     const requestId = ++dashboardRequest
     dashboardLoading.value = true
     dashboardError.value = ''
-    const query = new URLSearchParams({ period: period.value })
+    const query = new URLSearchParams({ period: period.value, month: referenceMonth.value })
     try {
       const data = await api.request<DashboardSnapshot>(`/api/dashboard/?${query}`)
       if (requestId !== dashboardRequest) return
@@ -124,7 +134,11 @@ export function useDashboard() {
     const requestId = ++transactionRequest
     transactionsLoading.value = true
     transactionsError.value = ''
-    const query = new URLSearchParams({ q: search.value.trim(), page: String(page) })
+    const query = new URLSearchParams({
+      q: search.value.trim(),
+      page: String(page),
+      month: referenceMonth.value,
+    })
     try {
       const result = await api.request<TransactionPage>(`/api/transactions/?${query}`)
       if (requestId !== transactionRequest) return
@@ -147,10 +161,10 @@ export function useDashboard() {
     }
   }
 
-  watch(period, () => {
+  watch([period, referenceMonth], () => {
     if (snapshot.value) void refreshDashboard()
   })
-  watch([search, showAllTransactions], (_, __, onCleanup) => {
+  watch([search, showAllTransactions, referenceMonth], (_, __, onCleanup) => {
     resetTransactions()
     if (!listMode.value || !snapshot.value) return
     transactionsLoading.value = true
@@ -226,6 +240,8 @@ export function useDashboard() {
     dashboardError,
     search,
     period,
+    referenceMonth,
+    monthReady,
     showAllTransactions,
     accounts,
     budgets,

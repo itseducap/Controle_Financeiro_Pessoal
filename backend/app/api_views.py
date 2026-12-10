@@ -275,16 +275,31 @@ def entry_queryset(user):
     )
 
 
-def first_day(month):
-    return month.replace(day=1)
+def parse_month(value, today):
+    if value is None:
+        return today.replace(day=1)
+    month = date.fromisoformat(value + "-01")
+    if month.isoformat()[:7] != value or month > today:
+        raise ValueError
+    return month
 
 
-def next_month(month):
-    return date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+def month_error():
+    return error(400, "validation_error", "Check the submitted values.", {
+        "month": "Choose a valid month on or before the current month.",
+    })
 
 
-def month_entries(user, month):
-    return entry_queryset(user).filter(data__gte=month, data__lt=next_month(month))
+def shift_month(month, offset):
+    index = (month.year - 1) * 12 + month.month - 1 + offset
+    if index < 0:
+        return None
+    year, zero_based_month = divmod(index, 12)
+    return date(year + 1, zero_based_month + 1, 1)
+
+
+def month_entries(entries, month):
+    return entries.filter(data__gte=month, data__lt=shift_month(month, 1))
 
 
 @never_cache
@@ -299,7 +314,10 @@ def dashboard(request):
     period = request.GET.get("period", "Month")
     if period not in ("Week", "Month", "Year"):
         return error(400, "validation_error", "Check the submitted values.", {"period": "Choose Week, Month, or Year."})
-    month = first_day(today)
+    try:
+        month = parse_month(request.GET.get("month"), today)
+    except ValueError:
+        return month_error()
     accounts_qs = (
         Conta.objects.filter(usuario=user, ativa=True)
         .select_related(*ACCOUNT_RELATIONS.values())
@@ -307,13 +325,14 @@ def dashboard(request):
     )
     account_rows = [account_data(account) for account in accounts_qs]
     entries = entry_queryset(user)
-    current_entries = entries.filter(data__gte=month, data__lte=today)
+    anchor = min(today, shift_month(month, 1) - timedelta(days=1))
+    current_entries = month_entries(entries, month).filter(data__lte=anchor)
     income = sum(cents(row.valor) for row in current_entries if transaction_kind(row) == "income")
     expenses = sum(cents(row.valor) for row in current_entries if transaction_kind(row) == "expense")
-    previous_month = date(month.year - (month.month == 1), 12 if month.month == 1 else month.month - 1, 1)
+    previous_month = shift_month(month, -1)
     prior_income = sum(
-        cents(row.valor) for row in month_entries(user, previous_month) if transaction_kind(row) == "income"
-    )
+        cents(row.valor) for row in month_entries(entries, previous_month) if transaction_kind(row) == "income"
+    ) if previous_month else 0
     categories = {name: category for name, category in ((name, Categoria.objects.filter(nome=name).first()) for name in EXPENSE_CATEGORIES)}
     budgets = []
     total_limit = 0
@@ -330,23 +349,22 @@ def dashboard(request):
         for goal in MetaFinanceira.objects.filter(usuario=user).select_related("conta").order_by("pk")
     ]
 
-    anchor = today
     if period == "Week":
         start = anchor - timedelta(days=anchor.weekday())
         buckets = [start + timedelta(days=i) for i in range(7)]
         labels = [day.strftime("%a") for day in buckets]
     elif period == "Month":
-        buckets = [date(month.year + ((month.month - 1 + offset) // 12), ((month.month - 1 + offset) % 12) + 1, 1) for offset in range(-5, 1)]
+        buckets = [bucket for offset in range(-5, 1) if (bucket := shift_month(month, offset))]
         labels = [day.strftime("%b") for day in buckets]
     else:
-        buckets = [date(year, 1, 1) for year in range(today.year - 4, today.year + 1)]
+        buckets = [date(year, 1, 1) for year in range(max(1, month.year - 4), month.year + 1)]
         labels = [str(day.year) for day in buckets]
     flow = []
     for bucket, label in zip(buckets, labels):
         if period == "Week":
             selected = entries.filter(data=bucket)
         elif period == "Month":
-            selected = month_entries(user, bucket)
+            selected = month_entries(entries, bucket)
         else:
             selected = entries.filter(data__year=bucket.year)
         selected = selected.filter(data__lte=anchor)
@@ -365,7 +383,7 @@ def dashboard(request):
             "incomeGrowth": round((income - prior_income) / prior_income * 100, 1) if prior_income else None,
         },
         "accounts": account_rows, "budgets": budgets, "goals": goals, "cashFlow": flow,
-        "recentTransactions": [transaction_data(row) for row in entries[:4]],
+        "recentTransactions": [transaction_data(row) for row in current_entries[:4]],
     })
 
 
@@ -452,10 +470,15 @@ def transactions(request):
     if request.method == "GET":
         query = request.GET.get("q", "").strip()
         try:
+            today = timezone.localdate()
+            month = parse_month(request.GET.get("month"), today)
+        except ValueError:
+            return month_error()
+        try:
             page = max(1, int(request.GET.get("page", "1")))
         except ValueError:
             return error(400, "validation_error", "Check the submitted values.", {"page": "Enter a positive page number."})
-        records = entry_queryset(user)
+        records = month_entries(entry_queryset(user), month).filter(data__lte=today)
         if query:
             records = records.filter(
                 Q(descricao__icontains=query) | Q(categoria__nome__icontains=query) |
@@ -511,9 +534,9 @@ def budgets(request, month):
     if failure:
         return failure
     try:
-        parsed = date.fromisoformat(month + "-01")
+        parsed = parse_month(month, timezone.localdate())
     except ValueError:
-        return error(400, "validation_error", "Check the submitted values.", {"month": "Use YYYY-MM."})
+        return month_error()
     body = json_object(request)
     limits = body.get("limits") if body else None
     if not isinstance(limits, list) or len(limits) != len(EXPENSE_CATEGORIES):

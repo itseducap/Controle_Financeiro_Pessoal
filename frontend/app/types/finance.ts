@@ -16,7 +16,7 @@ export interface Transaction {
   goal?: Pick<SavingsGoal, 'id' | 'name'> | null
 }
 
-export type NewTransaction = Pick<Transaction, 'name' | 'amount'> &
+export type NewTransaction = Pick<Transaction, 'name' | 'amount' | 'date'> &
   (
     | { kind: 'income'; category: 'Income'; accountId: string }
     | { kind: 'expense'; category: ExpenseCategory; accountId: string }

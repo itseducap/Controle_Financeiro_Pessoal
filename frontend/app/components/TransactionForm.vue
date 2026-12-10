@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { financeToday } from '~/utils/format'
 import type {
   ExpenseCategory,
   ManagedAccount,
@@ -16,10 +17,24 @@ const props = defineProps<{
   serverErrors: string[]
   accounts: ManagedAccount[]
   goals: SavingsGoal[]
+  referenceMonth: string
 }>()
 const emit = defineEmits<{ save: [transaction: NewTransaction]; cancel: [] }>()
 const name = ref('')
 const amount = ref<number | string>('')
+const today = financeToday()
+const date = ref(props.referenceMonth === today.slice(0, 7) ? today : `${props.referenceMonth}-01`)
+const kind = ref<TransactionKind>('expense')
+const category = ref<ExpenseCategory>('Food & groceries')
+const categories: ExpenseCategory[] = ['Housing', 'Food & groceries', 'Lifestyle']
+const error = ref('')
+const accountId = ref('')
+const sourceAccountId = ref('')
+const destinationAccountId = ref('')
+const goalId = ref('')
+const cashAccounts = computed(() =>
+  props.accounts.filter((account) => account.type !== 'credit-card'),
+)
 const cards = computed(() => props.accounts.filter((account) => account.type === 'credit-card'))
 const isPayment = computed(() => kind.value === 'bill-payment')
 const needsTwoAccounts = computed(() => kind.value === 'transfer' || isPayment.value)
@@ -92,7 +107,7 @@ function submit() {
     error.value = 'Enter a name and an amount between R$ 0.01 and R$ 1,000,000.'
     return
   }
-  const details = { name: name.value.trim(), amount: cents }
+  const details = { name: name.value.trim(), amount: cents, date: date.value }
   if (kind.value === 'transfer' || kind.value === 'bill-payment') {
     if (
       !sourceAccountId.value ||
@@ -164,7 +179,16 @@ function submit() {
           inputmode="decimal"
       /></label>
     </div>
-
+    <label
+      >{{ t('Date')
+      }}<input
+        v-model="date"
+        type="date"
+        required
+        min="0001-01-01"
+        :max="today"
+        :disabled="pending"
+    /></label>
     <label v-if="kind === 'expense'"
       >{{ t('Category')
       }}<select v-model="category" :disabled="pending">
@@ -231,9 +255,6 @@ function submit() {
         </option>
       </select>
     </label>
-    <p v-if="!needsTwoAccounts" class="form-note">
-      {{ t('This transaction will be dated today and added to the selected account.') }}
-    </p>
     <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <p v-else-if="serverErrors.length" class="form-error" role="alert">
       {{ serverErrors.map((message) => t(message)).join(' ') }}

@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -135,6 +136,24 @@ class Transacao(models.Model):
     def preparar_categoria(self, dados):
         raise NotImplementedError
 
+    @staticmethod
+    def ler_data(valor):
+        hoje = timezone.localdate()
+        if valor is None:
+            return hoje
+        if isinstance(valor, str):
+            try:
+                dia = date.fromisoformat(valor)
+            except ValueError:
+                pass
+            else:
+                if dia.isoformat() == valor and dia <= hoje:
+                    return dia
+        raise TransacaoInvalida(
+            "Check the submitted values.",
+            fields={"date": "Enter a valid transaction date on or before today."},
+        )
+
     def _persistir(self, dados, alteracoes):
         descricao = dados.get("name")
         if not isinstance(descricao, str) or not 1 <= len(descricao.strip()) <= 255:
@@ -143,7 +162,7 @@ class Transacao(models.Model):
                 fields={"name": "Enter a transaction description."},
             )
         self.descricao = descricao.strip()
-        self.data = timezone.localdate()
+        self.data = self.ler_data(dados.get("date"))
         self.preparar_categoria(dados)
         self.efetivada = True
         try:

@@ -92,6 +92,14 @@ export const portuguese: Record<string, string> = {
   Appearance: 'Aparência',
   'Orbit blue': 'Tema azul do Orbit',
   'Reference month': 'Mês de referência',
+  'Change reference month': 'Alterar mês de referência',
+  'Choose a valid month on or before the current month.': 'Escolha um mês válido até o mês atual.',
+  'Enter a valid transaction date on or before today.':
+    'Informe uma data de lançamento válida até hoje.',
+  'Loading the selected month…': 'Carregando o mês selecionado…',
+  'Welcome back, {name}. Here’s your overview for the selected month.':
+    'Olá, {name}. Veja o resumo das suas finanças no mês selecionado.',
+  'in the selected month': 'no mês selecionado',
   'Signing out…': 'Saindo…',
   'Sign out': 'Sair',
   Language: 'Idioma',

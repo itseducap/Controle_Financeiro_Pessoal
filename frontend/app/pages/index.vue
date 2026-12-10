@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useDashboard } from '~/composables/useDashboard'
 import { ApiError, apiMessage } from '~/utils/api'
+import { financeToday } from '~/utils/format'
 import { accountTypes } from '~/types/finance'
 import type { AccountType, ManagedAccount } from '~/types/finance'
 import type {
@@ -72,6 +73,8 @@ const {
   accounts,
   search,
   period,
+  referenceMonth,
+  monthReady,
   showAllTransactions,
   filteredTransactions,
   chartPoints,
@@ -106,10 +109,19 @@ const monthFormatter = computed(
     }),
 )
 const monthLabel = computed(() =>
-  snapshot.value
-    ? monthFormatter.value.format(new Date(`${snapshot.value.month}-01T00:00:00Z`))
-    : '',
+  monthFormatter.value.format(new Date(`${referenceMonth.value}-01T00:00:00Z`)),
 )
+const currentMonth = financeToday().slice(0, 7)
+function changeMonth(event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const { value } = input
+  if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value) && value >= '0001-01' && value <= currentMonth) {
+    referenceMonth.value = value
+  } else {
+    input.value = referenceMonth.value
+  }
+}
+
 const displayName = computed(() => snapshot.value?.user.displayName ?? '')
 const initials = computed(() =>
   displayName.value
@@ -363,14 +375,24 @@ onUnmounted(() => clearTimeout(toastTimeout))
                 </h1>
                 <p v-if="activeSection === 'overview'">
                   {{
-                    t('Welcome back, {name}. Here’s where you stand this month.', {
+                    t('Welcome back, {name}. Here’s your overview for the selected month.', {
                       name: displayName,
                     })
                   }}
                 </p>
               </div>
               <div class="heading-actions">
-                <span class="month-label">{{ monthLabel }}</span>
+                <input
+                  class="month-label"
+                  type="month"
+                  :aria-label="t('Reference month')"
+                  :title="t('Change reference month')"
+                  :value="referenceMonth"
+                  min="0001-01"
+                  :max="currentMonth"
+                  placeholder="YYYY-MM"
+                  @change="changeMonth"
+                />
                 <button
                   v-if="activeSection === 'overview' || activeSection === 'transactions'"
                   class="primary-button"
@@ -386,8 +408,11 @@ onUnmounted(() => clearTimeout(toastTimeout))
                 {{ t('Retry refresh') }}
               </button>
             </div>
+            <p v-if="!monthReady && dashboardLoading" class="form-note" role="status">
+              {{ t('Loading the selected month…') }}
+            </p>
             <SummaryCards
-              v-if="activeSection === 'overview'"
+              v-if="monthReady && activeSection === 'overview'"
               :balance="snapshot.summary.balance"
               :income="snapshot.summary.income"
               :expenses="snapshot.summary.expenses"
@@ -396,7 +421,7 @@ onUnmounted(() => clearTimeout(toastTimeout))
               :income-growth="snapshot.summary.incomeGrowth"
               :account-count="accounts.filter((account) => account.balance !== null).length"
             />
-            <div :class="{ 'dashboard-grid': activeSection === 'overview' }">
+            <div v-if="monthReady" :class="{ 'dashboard-grid': activeSection === 'overview' }">
               <CashFlowChart
                 v-if="activeSection === 'overview' || activeSection === 'reports'"
                 v-model:period="period"
@@ -457,6 +482,7 @@ onUnmounted(() => clearTimeout(toastTimeout))
           v-else-if="modal === 'transaction'"
           :accounts="accounts"
           :goals="goals"
+          :reference-month="referenceMonth"
           :pending="saving"
           :server-errors="saveErrors"
           @save="saveTransaction"

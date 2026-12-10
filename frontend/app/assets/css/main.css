@@ -587,6 +587,8 @@ h1 {
 }
 .month-label {
   min-width: 147px;
+  max-inline-size: 100%;
+  cursor: pointer;
 }
 .heading-actions .primary-button {
   min-width: 176px;
@@ -1684,6 +1686,7 @@ th:last-child {
   .heading-actions {
     width: 100%;
     gap: var(--space-10);
+    flex-wrap: wrap;
   }
   .month-label {
     min-width: 0;
