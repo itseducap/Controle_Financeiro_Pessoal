@@ -2,12 +2,19 @@
 import { ref } from 'vue'
 import type { BudgetCategory } from '~/types/finance'
 
-const props = defineProps<{ categories: BudgetCategory[] }>()
+const props = defineProps<{
+  categories: BudgetCategory[]
+  pending: boolean
+  serverErrors: string[]
+}>()
 const emit = defineEmits<{ save: [limits: Pick<BudgetCategory, 'name' | 'limit'>[]]; cancel: [] }>()
-const limits = ref(props.categories.map((item) => ({ name: item.name, value: item.limit / 100 })))
+const limits = ref(
+  props.categories.map((item) => ({ name: item.name, value: item.limit ? item.limit / 100 : '' })),
+)
 const error = ref('')
 
 function submit() {
+  error.value = ''
   const values = limits.value.map((item) => ({
     name: item.name,
     limit: Math.round(Number(item.value) * 100),
@@ -22,17 +29,22 @@ function submit() {
 
 <template>
   <form class="demo-form" @submit.prevent="submit">
-    <p class="form-note">
-      Set your monthly limits in BRL. Changes apply to this demo session only.
-    </p>
+    <p class="form-note">Set a monthly spending limit in BRL for each category.</p>
     <label v-for="limit in limits" :key="limit.name"
       >{{ limit.name
       }}<input v-model="limit.value" type="number" min="0.01" max="1000000" step="0.01" required
     /></label>
     <p v-if="error" role="alert" class="form-error">{{ error }}</p>
+    <p v-else-if="serverErrors.length" class="form-error" role="alert">
+      {{ serverErrors.join(' ') }}
+    </p>
     <div class="form-actions">
-      <button type="button" class="secondary-button" @click="emit('cancel')">Cancel</button
-      ><button type="submit" class="primary-button">Save budget</button>
+      <button type="button" class="secondary-button" :disabled="pending" @click="emit('cancel')">
+        Cancel
+      </button>
+      <button type="submit" class="primary-button" :disabled="pending">
+        {{ pending ? 'Saving…' : 'Save budget' }}
+      </button>
     </div>
   </form>
 </template>

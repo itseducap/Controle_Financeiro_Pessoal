@@ -35,6 +35,47 @@ body {
 body.modal-open {
   overflow: hidden;
 }
+.workspace-entry {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 24px;
+}
+.entry-panel {
+  width: min(100%, 410px);
+  padding: clamp(24px, 6vw, 40px);
+  border: 1px solid var(--color-border);
+  border-top: 2px solid var(--color-purple);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+.entry-mark {
+  display: block;
+  margin-bottom: 20px;
+}
+.entry-panel h1 {
+  margin: 0 0 24px;
+  font-size: 1.75rem;
+}
+.entry-panel form > button {
+  justify-content: center;
+  width: 100%;
+}
+.dashboard-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-peach);
+}
+.transaction-more {
+  margin-top: 14px;
+}
 button,
 input,
 select {

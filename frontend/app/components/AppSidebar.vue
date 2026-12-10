@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { IconName } from './AppIcon.vue'
 
-defineProps<{ mobileOpen: boolean; activeSection: string }>()
+defineProps<{ mobileOpen: boolean; activeSection: string; displayName: string; initials: string }>()
 const emit = defineEmits<{ navigate: [section: string]; close: []; settings: [] }>()
 const navigation: { label: string; icon: IconName; section: string }[] = [
   { label: 'Overview', icon: 'overview', section: 'overview' },
@@ -60,8 +60,11 @@ const navigation: { label: string; icon: IconName; section: string }[] = [
       </div>
       <button class="settings-link" @click="emit('settings')">Settings</button>
       <div class="profile">
-        <span class="avatar">EC</span>
-        <div><strong>Eduardo Carvalho</strong><span>Personal account</span></div>
+        <span class="avatar" aria-hidden="true">{{ initials }}</span>
+        <div>
+          <strong>{{ displayName }}</strong
+          ><span>Personal account</span>
+        </div>
       </div>
     </div>
   </aside>

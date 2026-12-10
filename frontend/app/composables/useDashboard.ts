@@ -1,104 +1,226 @@
-import { computed, ref } from 'vue'
-import {
-  cashFlowSeries,
-  initialBudgets,
-  initialGoals,
-  initialTransactions,
-  openingSummary,
-} from '~/data/dashboard'
-import type { BudgetCategory, ChartPeriod, NewSavingsGoal, NewTransaction } from '~/types/finance'
+import { computed, ref, watch } from 'vue'
+import type {
+  BudgetCategory,
+  ChartPeriod,
+  DashboardSnapshot,
+  NewAccount,
+  NewSavingsGoal,
+  NewTransaction,
+  Tone,
+  Transaction,
+  TransactionPage,
+} from '~/types/finance'
+import { ApiError, apiMessage, createApiClient } from '~/utils/api'
 
-/**
- * Estado local do protótipo. Não persiste dados nem faz requisições.
- * Os saldos iniciais incluem lançamentos anteriores à lista de transações recentes.
- * Uma futura integração pode substituir esta camada sem alterar os painéis visuais.
- */
+const budgetTones: Record<BudgetCategory['name'], Tone> = {
+  Housing: 'purple',
+  'Food & groceries': 'green',
+  Lifestyle: 'peach',
+}
+const tones: Tone[] = ['purple', 'green', 'peach']
+
 export function useDashboard() {
-  const transactions = ref(initialTransactions.map((item) => ({ ...item })))
-  const budgets = ref(initialBudgets.map((item) => ({ ...item })))
-  const goals = ref(initialGoals.map((item) => ({ ...item })))
-  const summary = ref({ ...openingSummary })
+  const api = createApiClient()
+  const snapshot = ref<DashboardSnapshot | null>(null)
+  const needsSignIn = ref(false)
+  const dashboardLoading = ref(true)
+  const dashboardError = ref('')
   const search = ref('')
   const period = ref<ChartPeriod>('Month')
   const showAllTransactions = ref(false)
-  const addedIncome = ref(0)
-  const addedExpenses = ref(0)
+  const listedTransactions = ref<Transaction[]>([])
+  const transactionPage = ref(0)
+  const hasMoreTransactions = ref(false)
+  const transactionsLoading = ref(false)
+  const transactionsError = ref('')
+  let dashboardRequest = 0
+  let transactionRequest = 0
 
-  const budgetLimit = computed(() => budgets.value.reduce((total, item) => total + item.limit, 0))
-  const remainingBudget = computed(() => budgetLimit.value - summary.value.expenses)
-  const netCashFlow = computed(() => summary.value.income - summary.value.expenses)
-  const incomeGrowth = computed(() =>
-    ((summary.value.income / (openingSummary.income / 1.124) - 1) * 100).toFixed(1),
+  const listMode = computed(() => Boolean(search.value.trim()) || showAllTransactions.value)
+  const filteredTransactions = computed(() =>
+    listMode.value ? listedTransactions.value : (snapshot.value?.recentTransactions ?? []),
   )
-
-  const filteredTransactions = computed(() => {
-    const query = search.value.trim().toLowerCase()
-    const matches = transactions.value.filter((item) =>
-      `${item.name} ${item.category}`.toLowerCase().includes(query),
-    )
-    return query || showAllTransactions.value ? matches : matches.slice(0, 4)
-  })
-
+  const accounts = computed(() =>
+    (snapshot.value?.accounts ?? []).map((account, index) => ({
+      ...account,
+      tone: tones[index % tones.length] ?? 'purple',
+    })),
+  )
+  const budgets = computed(() =>
+    (snapshot.value?.budgets ?? []).map((budget) => ({
+      ...budget,
+      tone: budgetTones[budget.name],
+    })),
+  )
+  const goals = computed(() =>
+    (snapshot.value?.goals ?? []).map((goal, index) => ({
+      ...goal,
+      tone: tones[index % tones.length] ?? 'purple',
+    })),
+  )
   const chartPoints = computed(() =>
-    cashFlowSeries[period.value].map((point) => {
-      const currentLabel = { Month: 'Sep', Week: 'Fri', Year: '2026' }[period.value]
-      return point.label === currentLabel
-        ? {
-            ...point,
-            income: point.income + addedIncome.value,
-            expenses: point.expenses + addedExpenses.value,
-          }
-        : { ...point }
-    }),
+    snapshot.value?.period === period.value ? snapshot.value.cashFlow : [],
   )
 
-  function addTransaction(input: NewTransaction) {
-    transactions.value.unshift({ ...input, id: crypto.randomUUID() })
-    if (input.kind === 'income') {
-      summary.value.income += input.amount
-      summary.value.balance += input.amount
-      addedIncome.value += input.amount
-    } else {
-      summary.value.expenses += input.amount
-      summary.value.balance -= input.amount
-      addedExpenses.value += input.amount
-      const category = budgets.value.find((item) => item.name === input.category)
-      if (category) category.spent += input.amount
+  function resetTransactions() {
+    transactionRequest += 1
+    listedTransactions.value = []
+    transactionPage.value = 0
+    hasMoreTransactions.value = false
+    transactionsLoading.value = false
+    transactionsError.value = ''
+  }
+
+  function clearSession() {
+    dashboardRequest += 1
+    snapshot.value = null
+    needsSignIn.value = true
+    dashboardLoading.value = false
+    dashboardError.value = ''
+    search.value = ''
+    showAllTransactions.value = false
+    period.value = 'Month'
+    resetTransactions()
+    api.clearCsrf()
+  }
+
+  function handleExpiredSession(error: unknown) {
+    if (error instanceof ApiError && error.details.code === 'authentication_required') {
+      clearSession()
+      return true
+    }
+    return false
+  }
+
+  async function refreshDashboard() {
+    const requestId = ++dashboardRequest
+    dashboardLoading.value = true
+    dashboardError.value = ''
+    const query = new URLSearchParams({ period: period.value })
+    try {
+      const data = await api.request<DashboardSnapshot>(`/api/dashboard/?${query}`)
+      if (requestId !== dashboardRequest) return
+      snapshot.value = data
+      needsSignIn.value = false
+    } catch (error) {
+      if (requestId === dashboardRequest && !handleExpiredSession(error)) {
+        dashboardError.value = apiMessage(error, 'Unable to load your dashboard. Try again.')
+      }
+    } finally {
+      if (requestId === dashboardRequest) dashboardLoading.value = false
     }
   }
 
+  async function loadTransactions(page = 1) {
+    if (!snapshot.value || !listMode.value) return
+    const requestId = ++transactionRequest
+    transactionsLoading.value = true
+    transactionsError.value = ''
+    const query = new URLSearchParams({ q: search.value.trim(), page: String(page) })
+    try {
+      const result = await api.request<TransactionPage>(`/api/transactions/?${query}`)
+      if (requestId !== transactionRequest) return
+      listedTransactions.value =
+        page === 1 ? result.items : [...listedTransactions.value, ...result.items]
+      transactionPage.value = result.page
+      hasMoreTransactions.value = result.hasMore
+    } catch (error) {
+      if (requestId === transactionRequest && !handleExpiredSession(error)) {
+        transactionsError.value = apiMessage(error, 'Unable to load transactions. Try again.')
+      }
+    } finally {
+      if (requestId === transactionRequest) transactionsLoading.value = false
+    }
+  }
+
+  function loadMoreTransactions() {
+    if (!transactionsLoading.value && (hasMoreTransactions.value || transactionPage.value === 0)) {
+      void loadTransactions(transactionPage.value + 1)
+    }
+  }
+
+  watch(period, () => {
+    if (snapshot.value) void refreshDashboard()
+  })
+  watch([search, showAllTransactions], (_, __, onCleanup) => {
+    resetTransactions()
+    if (!listMode.value || !snapshot.value) return
+    transactionsLoading.value = true
+    const timer = setTimeout(() => void loadTransactions(), search.value.trim() ? 200 : 0)
+    onCleanup(() => clearTimeout(timer))
+  })
+
+  async function signIn(username: string, password: string) {
+    await api.write('/api/auth/login/', 'POST', { username, password })
+    api.clearCsrf()
+    needsSignIn.value = false
+    // The next write obtains the token rotated by Django if this request fails.
+    void api.refreshCsrf().catch(() => undefined)
+    await refreshDashboard()
+  }
+
+  async function signOut() {
+    try {
+      await api.write('/api/auth/logout/', 'POST')
+      clearSession()
+    } catch (error) {
+      if (!handleExpiredSession(error)) throw error
+    }
+  }
+
+  async function save(path: string, method: 'POST' | 'PUT', data: unknown) {
+    try {
+      await api.write(path, method, data)
+    } catch (error) {
+      handleExpiredSession(error)
+      throw error
+    }
+  }
+
+  async function addTransaction(input: NewTransaction) {
+    await save('/api/transactions/', 'POST', input)
+    const hadSearch = Boolean(search.value.trim())
+    search.value = ''
+    if (!hadSearch && showAllTransactions.value) {
+      resetTransactions()
+      void loadTransactions()
+    }
+  }
+
+  function addAccount(input: NewAccount) {
+    return save('/api/accounts/', 'POST', input)
+  }
+
   function addGoal(input: NewSavingsGoal) {
-    goals.value.push({
-      ...input,
-      id: crypto.randomUUID(),
-      description: 'A new chapter starts here.',
-      tone: 'purple',
-    })
+    return save('/api/goals/', 'POST', input)
   }
 
   function updateBudgets(limits: Pick<BudgetCategory, 'name' | 'limit'>[]) {
-    budgets.value = budgets.value.map((item) => ({
-      ...item,
-      limit: limits.find((limit) => limit.name === item.name)?.limit ?? item.limit,
-    }))
+    return save(`/api/budgets/${snapshot.value?.month}/`, 'PUT', { limits })
   }
 
   return {
-    summary,
-    budgets,
-    goals,
+    snapshot,
+    needsSignIn,
+    dashboardLoading,
+    dashboardError,
     search,
     period,
     showAllTransactions,
-    budgetLimit,
-    remainingBudget,
-    netCashFlow,
-    incomeGrowth,
-    filteredTransactions,
+    accounts,
+    budgets,
+    goals,
     chartPoints,
-    addedIncome,
-    addedExpenses,
+    filteredTransactions,
+    hasMoreTransactions,
+    transactionsLoading,
+    transactionsError,
+    loadMoreTransactions,
+    refreshDashboard,
+    signIn,
+    signOut,
     addTransaction,
+    addAccount,
     addGoal,
     updateBudgets,
   }
