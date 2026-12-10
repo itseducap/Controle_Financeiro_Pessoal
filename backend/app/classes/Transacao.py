@@ -6,7 +6,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from .Categoria import Categoria
-from .Conta import Conta
+from .Conta import Conta, MovimentoInvalido
 from .MetaFinanceira import MetaFinanceira
 from .Orcamento import Orcamento
 from .Parcelamento import Parcelamento
@@ -84,9 +84,9 @@ class Transacao(models.Model):
         contas = Conta.objects.select_for_update().filter(usuario=usuario, ativa=True)
         self.usuario = usuario
         self.valor = Decimal(centavos).scaleb(-2)
-        alteracoes = self.preparar_contas(contas, dados)
+        self.preparar_contas(contas, dados)
         self.preparar_meta(dados.get("goalId"))
-        self._persistir(dados, alteracoes)
+        self._persistir(dados)
         return self
 
     def preparar_contas(self, contas, dados):
@@ -106,15 +106,8 @@ class Transacao(models.Model):
                 code="default_account_missing",
                 status=409,
             )
-        variacao = self.variacao_saldo()
-        if variacao > 0 and hasattr(self.conta, "cartaocredito"):
-            raise TransacaoInvalida(
-                "Credit cards can only receive bill payments.",
-                fields={"accountId": "Choose a cash account for income, or use Pay credit card bill."},
-            )
-        return {self.conta: variacao}
-
-    def variacao_saldo(self):
+    def gerar_movimentos(self) -> dict[Conta, Decimal]:
+        """Retorna os créditos e débitos das contas já preparadas."""
         raise NotImplementedError
 
     def preparar_meta(self, valor):
@@ -154,7 +147,7 @@ class Transacao(models.Model):
             fields={"date": "Enter a valid transaction date on or before today."},
         )
 
-    def _persistir(self, dados, alteracoes):
+    def _persistir(self, dados):
         descricao = dados.get("name")
         if not isinstance(descricao, str) or not 1 <= len(descricao.strip()) <= 255:
             raise TransacaoInvalida(
@@ -170,17 +163,11 @@ class Transacao(models.Model):
         except ValidationError as exc:
             raise TransacaoInvalida("Check the submitted values.") from exc
         self.save()
-        for conta, variacao in alteracoes.items():
-            cartao = getattr(conta, "cartaocredito", None)
-            if cartao is not None:
-                if not cartao.atualizar_fatura(variacao):
-                    mensagem = (
-                        "The purchase exceeds the available credit limit."
-                        if variacao < 0 else "The payment exceeds the outstanding credit card bill."
-                    )
-                    raise TransacaoInvalida(mensagem, status=409)
-            elif not conta.alterar_saldo(variacao):
-                raise TransacaoInvalida("The account balance could not be updated.", status=409)
+        for conta, variacao in self.gerar_movimentos().items():
+            try:
+                conta.aplicar_movimento(variacao)
+            except MovimentoInvalido as exc:
+                raise TransacaoInvalida(str(exc), status=409) from exc
         if self.meta is not None and not self.meta.atualizar_valor_atual(self.valor):
             raise TransacaoInvalida("The savings goal could not be updated.", status=409)
 
@@ -189,8 +176,16 @@ class Receita(Transacao):
     fonte = models.CharField(max_length=100)
     recorrente = models.BooleanField(default=False)
 
-    def variacao_saldo(self):
-        return self.valor
+    def preparar_contas(self, contas, dados):
+        super().preparar_contas(contas, dados)
+        if self.conta.cartao_credito is not None:
+            raise TransacaoInvalida(
+                "Credit cards can only receive bill payments.",
+                fields={"accountId": "Choose a cash account for income, or use Pay credit card bill."},
+            )
+
+    def gerar_movimentos(self) -> dict[Conta, Decimal]:
+        return {self.conta: self.valor}
 
     def preparar_categoria(self, dados):
         self.fonte = self.descricao[:100]
@@ -201,8 +196,8 @@ class Despesa(Transacao):
     forma_pagamento = models.CharField(max_length=50)
     fixa = models.BooleanField(default=False)
 
-    def variacao_saldo(self):
-        return -self.valor
+    def gerar_movimentos(self) -> dict[Conta, Decimal]:
+        return {self.conta: -self.valor}
 
     def preparar_categoria(self, dados):
         categoria = dados.get("category")
@@ -246,14 +241,16 @@ class Transferencia(Transacao):
             raise TransacaoInvalida("Both transfer accounts must be active and belong to you.", status=409)
         self.conta_origem = encontradas[origem]
         self.conta_destino = encontradas[destino]
-        if hasattr(self.conta_origem, "cartaocredito"):
+        if self.conta_origem.cartao_credito is not None:
             raise TransacaoInvalida("Choose a cash account as the source.")
-        destino_cartao = hasattr(self.conta_destino, "cartaocredito")
+        destino_cartao = self.conta_destino.cartao_credito is not None
         if self.pagamento_fatura and not destino_cartao:
             raise TransacaoInvalida("Choose a credit card to pay.")
         if not self.pagamento_fatura and destino_cartao:
             raise TransacaoInvalida("Credit cards can only receive bill payments.")
         self.conta = self.conta_origem
+
+    def gerar_movimentos(self) -> dict[Conta, Decimal]:
         return {self.conta_origem: -self.valor, self.conta_destino: self.valor}
 
     def preparar_categoria(self, dados):

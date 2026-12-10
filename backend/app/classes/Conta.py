@@ -7,6 +7,10 @@ from .Usuario import Usuario as Usuario
 from .Pessoa import PessoaFisica
 
 
+class MovimentoInvalido(Exception):
+    pass
+
+
 class Conta(models.Model):
     usuario = models.ForeignKey(
         Usuario,
@@ -29,6 +33,18 @@ class Conta(models.Model):
 
     def __str__(self) -> str:
         return self.nome
+
+    @property
+    def cartao_credito(self) -> "CartaoCredito | None":
+        return getattr(self, "cartaocredito", None)
+
+    def aplicar_movimento(self, variacao: Decimal) -> None:
+        """Aplica um crédito (positivo) ou débito (negativo) na conta."""
+        cartao = self.cartao_credito
+        if cartao is not None:
+            cartao.aplicar_movimento(variacao)
+        elif not self.alterar_saldo(variacao):
+            raise MovimentoInvalido("The account balance could not be updated.")
 
     def alterar_saldo(self, variacao: Decimal) -> bool:
         """Aplica um crédito ou débito sem sobrescrever alterações concorrentes."""
@@ -83,10 +99,21 @@ class CartaoCredito(Conta):
         super().save(*args, **kwargs)
 
     @property
+    def cartao_credito(self) -> "CartaoCredito":
+        return self
+
+    @property
     def limite_disponivel(self):
         if self.limite is None:
             return None
         return min(self.limite, max(Decimal("0"), self.limite - self.valor_fatura))
+
+    def aplicar_movimento(self, variacao: Decimal) -> None:
+        if self.atualizar_fatura(variacao):
+            return
+        if variacao < 0:
+            raise MovimentoInvalido("The purchase exceeds the available credit limit.")
+        raise MovimentoInvalido("The payment exceeds the outstanding credit card bill.")
 
     def atualizar_fatura(self, variacao: Decimal) -> bool:
         cartao = CartaoCredito.objects.filter(pk=self.pk)
