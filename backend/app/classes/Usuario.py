@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from .Pessoa import PessoaFisica
@@ -8,6 +9,32 @@ class Usuario(PessoaFisica):
     senha_hash = models.CharField(max_length=255)
     data_criacao = models.DateTimeField(auto_now_add=True)
 
+    @classmethod
+    def adicionarConta(
+        cls, *, nome, cpf, senha, login="", email="", telefone="", data_nascimento=None
+    ):
+        """Cria e salva um usuário com acesso ao Orbit."""
+        email = email.strip()
+        login = login.strip() or email
+        if not login:
+            raise ValidationError({"login": "Informe um login ou endereço de e-mail."})
+
+        usuario = cls(
+            nome=nome.strip(),
+            cpf=cpf.strip(),
+            login=login,
+            email=email,
+            telefone=telefone.strip(),
+            data_nascimento=data_nascimento,
+        )
+        try:
+            usuario.hash_senha = senha
+        except ValueError as exc:
+            raise ValidationError({"senha": str(exc)}) from exc
+        usuario.full_clean()
+        usuario.save()
+        return usuario
+
     @property
     def hash_senha(self) -> str:
         return self.senha_hash
@@ -15,9 +42,6 @@ class Usuario(PessoaFisica):
     @hash_senha.setter
     def hash_senha(self, senha: str) -> None:
         """Mantém o setter que recebe a senha em texto para código existente."""
-        if len(senha) <= 3:
-            raise ValueError("A senha deve ter mais de 3 caracteres.")
-
         from ..helpers import hashing_senha
 
         self.senha_hash = hashing_senha(senha)

@@ -4,7 +4,13 @@ import { useDashboard } from '~/composables/useDashboard'
 import { ApiError, apiMessage } from '~/utils/api'
 import { accountTypes } from '~/types/finance'
 import type { AccountType, ManagedAccount } from '~/types/finance'
-import type { BudgetCategory, NewAccount, NewSavingsGoal, NewTransaction } from '~/types/finance'
+import type {
+  BudgetCategory,
+  FirstUserRegistration,
+  NewAccount,
+  NewSavingsGoal,
+  NewTransaction,
+} from '~/types/finance'
 
 const { language, t } = useLanguage()
 const preferredLanguage = useCookie<string | null>('orbit-language', { maxAge: 31_536_000 })
@@ -42,6 +48,8 @@ const saving = ref(false)
 const saveErrors = ref<string[]>([])
 const signingIn = ref(false)
 const signInError = ref('')
+const registering = ref(false)
+const registrationErrors = ref<string[]>([])
 let toastTimeout: ReturnType<typeof setTimeout> | undefined
 const modalTitles: Record<Modal, string> = {
   transaction: 'Add transaction',
@@ -55,6 +63,7 @@ const modalTitles: Record<Modal, string> = {
 const {
   snapshot,
   needsSignIn,
+  needsRegistration,
   dashboardLoading,
   dashboardError,
   budgets,
@@ -71,6 +80,7 @@ const {
   loadMoreTransactions,
   refreshDashboard,
   signIn,
+  register,
   signOut,
   addTransaction,
   addAccount,
@@ -156,6 +166,27 @@ async function submitLogin(username: string, password: string) {
   }
 }
 
+async function submitRegistration(input: FirstUserRegistration) {
+  if (registering.value) return
+  registering.value = true
+  registrationErrors.value = []
+  try {
+    await register(input)
+  } catch (error) {
+    if (error instanceof ApiError && error.details.code === 'registration_closed') {
+      await refreshDashboard()
+      signInError.value = error.message
+    } else {
+      registrationErrors.value =
+        error instanceof ApiError && error.details.fields
+          ? Object.values(error.details.fields)
+          : [apiMessage(error, 'Unable to create your account. Try again.')]
+    }
+  } finally {
+    registering.value = false
+  }
+}
+
 async function submitSave(write: () => Promise<unknown>, message: string) {
   if (saving.value) return
   saving.value = true
@@ -233,7 +264,18 @@ onUnmounted(() => clearTimeout(toastTimeout))
 </script>
 
 <template>
-  <SignInForm v-if="needsSignIn" :pending="signingIn" :error="signInError" @sign-in="submitLogin" />
+  <RegistrationForm
+    v-if="needsRegistration"
+    :pending="registering"
+    :errors="registrationErrors"
+    @register="submitRegistration"
+  />
+  <SignInForm
+    v-else-if="needsSignIn"
+    :pending="signingIn"
+    :error="signInError"
+    @sign-in="submitLogin"
+  />
   <main v-else-if="!snapshot" class="workspace-entry">
     <section class="entry-panel" aria-labelledby="load-heading">
       <h1 id="load-heading">Orbit</h1>

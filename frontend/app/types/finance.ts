@@ -76,6 +76,16 @@ export interface SessionUser {
   displayName: string
 }
 
+export interface FirstUserRegistration {
+  nome: string
+  cpf: string
+  login: string
+  senha: string
+  email: string
+  telefone: string
+  data_nascimento: string
+}
+
 export interface DashboardSnapshot {
   user: SessionUser
   month: string

@@ -3,6 +3,7 @@ import type {
   BudgetCategory,
   ChartPeriod,
   DashboardSnapshot,
+  FirstUserRegistration,
   NewAccount,
   NewSavingsGoal,
   NewTransaction,
@@ -23,6 +24,7 @@ export function useDashboard() {
   const api = createApiClient()
   const snapshot = ref<DashboardSnapshot | null>(null)
   const needsSignIn = ref(false)
+  const needsRegistration = ref(false)
   const dashboardLoading = ref(true)
   const dashboardError = ref('')
   const search = ref('')
@@ -71,10 +73,11 @@ export function useDashboard() {
     transactionsError.value = ''
   }
 
-  function clearSession() {
+  function clearSession(register = false) {
     dashboardRequest += 1
     snapshot.value = null
-    needsSignIn.value = true
+    needsRegistration.value = register
+    needsSignIn.value = !register
     dashboardLoading.value = false
     dashboardError.value = ''
     search.value = ''
@@ -85,6 +88,10 @@ export function useDashboard() {
   }
 
   function handleExpiredSession(error: unknown) {
+    if (error instanceof ApiError && error.details.code === 'registration_required') {
+      clearSession(true)
+      return true
+    }
     if (error instanceof ApiError && error.details.code === 'authentication_required') {
       clearSession()
       return true
@@ -102,6 +109,7 @@ export function useDashboard() {
       if (requestId !== dashboardRequest) return
       snapshot.value = data
       needsSignIn.value = false
+      needsRegistration.value = false
     } catch (error) {
       if (requestId === dashboardRequest && !handleExpiredSession(error)) {
         dashboardError.value = apiMessage(error, 'Unable to load your dashboard. Try again.')
@@ -159,6 +167,13 @@ export function useDashboard() {
     await refreshDashboard()
   }
 
+  async function register(input: FirstUserRegistration) {
+    await api.write('/api/auth/register/', 'POST', input)
+    api.clearCsrf()
+    needsRegistration.value = false
+    await refreshDashboard()
+  }
+
   async function signOut() {
     try {
       await api.write('/api/auth/logout/', 'POST')
@@ -206,6 +221,7 @@ export function useDashboard() {
   return {
     snapshot,
     needsSignIn,
+    needsRegistration,
     dashboardLoading,
     dashboardError,
     search,
@@ -222,6 +238,7 @@ export function useDashboard() {
     loadMoreTransactions,
     refreshDashboard,
     signIn,
+    register,
     signOut,
     addTransaction,
     addAccount,

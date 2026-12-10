@@ -2,8 +2,10 @@ import json
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ValidationError
+from django.db import OperationalError, connection, transaction
 from django.db.models import Q
-from django.middleware.csrf import get_token
+from django.middleware.csrf import get_token, rotate_token
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -149,6 +151,62 @@ def sign_in(request):
     return JsonResponse({"user": user_data(user)})
 
 
+REGISTRATION_FIELDS = {
+    "nome": (150, "Enter your full name."),
+    "cpf": (14, "Enter a CPF of up to 14 characters."),
+    "login": (150, "Enter a username or email address."),
+    "email": (254, "Enter a valid email address."),
+    "telefone": (20, "Enter a phone number of up to 20 characters."),
+    "data_nascimento": (10, "Enter a valid date of birth."),
+    "senha": (256, "Enter a password of 11 to 256 characters."),
+}
+
+
+def registration_closed():
+    return error(409, "registration_closed", "Setup is complete. Sign in to continue.")
+
+
+@never_cache
+@require_http_methods(["POST"])
+def register_first_user(request):
+    body = json_object(request)
+    if body is None:
+        return error(400, "validation_error", "Send a valid JSON object.")
+
+    data = {field: body.get(field, "") for field in REGISTRATION_FIELDS}
+    fields = {
+        field: message for field, (length, message) in REGISTRATION_FIELDS.items()
+        if not isinstance(data[field], str) or len(data[field]) > length
+    }
+    if fields:
+        return error(400, "validation_error", "Check the submitted values.", fields)
+    data["data_nascimento"] = data["data_nascimento"] or None
+
+    try:
+        with transaction.atomic():
+            if Usuario.objects.exists():
+                return registration_closed()
+            user = Usuario.adicionarConta(**data)
+    except ValidationError as exc:
+        fields = {
+            field: REGISTRATION_FIELDS[field][1]
+            for field in exc.message_dict if field in REGISTRATION_FIELDS
+        }
+        return error(400, "validation_error", "Check the submitted values.", fields)
+    except OperationalError as exc:
+        # SQLite can reject a concurrent setup request when it tries to promote its read to a write.
+        if connection.vendor != "sqlite" or "database is locked" not in str(exc):
+            raise
+        if Usuario.objects.exists():
+            return registration_closed()
+        return error(503, "setup_busy", "Setup is busy. Try again.")
+
+    request.session.cycle_key()
+    request.session["finance_user_id"] = user.pk
+    rotate_token(request)
+    return JsonResponse({"user": user_data(user)}, status=201)
+
+
 @never_cache
 @require_http_methods(["POST"])
 def sign_out(request):
@@ -181,6 +239,8 @@ def month_entries(user, month):
 def dashboard(request):
     user, failure = require_user(request)
     if failure:
+        if not Usuario.objects.exists():
+            return error(401, "registration_required", "Create your first user account.")
         return failure
     today = timezone.localdate()
     period = request.GET.get("period", "Month")

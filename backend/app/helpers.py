@@ -21,10 +21,7 @@ def check_and_normalize_email(*, email: str, check: bool) -> dict:
 
 senha_hash = PasswordHash((Argon2Hasher(),))
 
-def hashing_senha(senha: str):
-    if not len(senha) > 10:
-        return ValueError
-    hash = senha_hash.hash(senha)
-    return hash
-
-    
+def hashing_senha(senha: str) -> str:
+    if not isinstance(senha, str) or len(senha) <= 10:
+        raise ValueError("A senha deve ter mais de 10 caracteres.")
+    return senha_hash.hash(senha)
