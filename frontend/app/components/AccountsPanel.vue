@@ -11,7 +11,10 @@ const props = defineProps<{
   error: string
 }>()
 const emit = defineEmits<{ add: []; retry: []; edit: [account: ManagedAccount] }>()
-const total = computed(() => props.accounts.reduce((sum, account) => sum + account.balance, 0))
+const cashAccounts = computed(() => props.accounts.filter((account) => account.balance !== null))
+const total = computed(() =>
+  cashAccounts.value.reduce((sum, account) => sum + (account.balance ?? 0), 0),
+)
 </script>
 
 <template>
@@ -34,7 +37,7 @@ const total = computed(() => props.accounts.reduce((sum, account) => sum + accou
     <div class="account-ledger">
       <div class="account-total">
         <h2>{{ t(filterLabel ?? 'All accounts') }}</h2>
-        <strong>{{ formatMoney(total) }}</strong>
+        <strong v-if="cashAccounts.length">{{ formatMoney(total) }}</strong>
       </div>
       <p v-if="!accounts.length" class="form-note">
         {{ t('No accounts in this view. Add one to get started.') }}
@@ -50,7 +53,16 @@ const total = computed(() => props.accounts.reduce((sum, account) => sum + accou
             </p>
             <p v-if="account.description">{{ account.description }}</p>
           </div>
-          <strong>{{ formatMoney(account.balance) }}</strong>
+          <strong v-if="account.balance !== null">{{ formatMoney(account.balance) }}</strong>
+          <strong v-else-if="account.availableCredit != null">
+            {{ t('Available credit') }} {{ formatMoney(account.availableCredit) }}
+            <small
+              v-if="account.creditLimit != null && account.creditLimit !== account.availableCredit"
+            >
+              / {{ formatMoney(account.creditLimit) }}
+            </small>
+          </strong>
+          <strong v-else>{{ t('Credit limit not set') }}</strong>
           <button
             type="button"
             class="text-button"

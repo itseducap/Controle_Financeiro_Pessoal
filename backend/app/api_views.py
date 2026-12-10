@@ -23,7 +23,9 @@ from .classes.Transacao import (
 )
 from .classes.Usuario import Usuario
 
-TRANSACTION_MODELS = {"income": Receita, "expense": Despesa, "transfer": Transferencia}
+TRANSACTION_MODELS = {
+    "income": Receita, "expense": Despesa, "transfer": Transferencia, "bill-payment": Transferencia,
+}
 PASSWORD_HASH = PasswordHash((Argon2Hasher(),))
 
 
@@ -86,22 +88,63 @@ ACCOUNT_MODELS = {
 }
 ACCOUNT_RELATIONS = {kind: model._meta.model_name for kind, model in ACCOUNT_MODELS.items()}
 
+# Campos decimais chegam em centavos ou centésimos de ponto percentual.
+ACCOUNT_LIMIT = ("limit", "limite", 100, 0, 999_999_999_999, "Enter a valid account limit.")
+ACCOUNT_YIELD = (
+    "yieldRate", "taxa_rendimento", 100, -99_999, 99_999,
+    "Enter a yield rate between -999.99% and 999.99%.",
+)
+ACCOUNT_TYPE_FIELDS = {
+    "checking": (ACCOUNT_LIMIT,),
+    "savings": (ACCOUNT_YIELD,),
+    "investment": (ACCOUNT_YIELD,),
+    "credit-card": (
+        ACCOUNT_LIMIT,
+        ("statementClosingDay", "dia_fechamento", 1, 1, 31, "Enter a statement closing day from 1 to 31."),
+        ("statementDueDay", "dia_vencimento", 1, 1, 31, "Enter a payment due day from 1 to 31."),
+    ),
+}
+
 
 def account_data(account):
     kind = next(
         (kind for kind, relation in ACCOUNT_RELATIONS.items() if getattr(account, relation, None)),
         "other",
     )
-    return {
+    data = {
         "id": str(account.pk), "name": account.nome, "description": account.descricao,
-        "balance": cents(account.saldo), "isDefault": account.padrao,
         "type": kind,
     }
+    if kind == "credit-card":
+        card = account.cartaocredito
+        data.update(
+            balance=None, isDefault=False,
+            creditLimit=cents(card.limite) if card.limite is not None else None,
+            availableCredit=cents(card.limite_disponivel) if card.limite_disponivel is not None else None,
+            billDue=cents(max(0, card.valor_fatura)),
+        )
+    else:
+        data.update(balance=cents(account.saldo), isDefault=account.padrao)
+    return data
+
+
+def account_type_details(kind, body):
+    details, errors = {}, {}
+    for key, field, scale, minimum, maximum, message in ACCOUNT_TYPE_FIELDS.get(kind, ()):
+        value = body.get(key)
+        if value is None:
+            continue
+        if type(value) is not int or not minimum <= value <= maximum:
+            errors[key] = message
+        else:
+            details[field] = money(value) if scale == 100 else value
+    return details, errors
 
 
 def transaction_kind(entry):
-    if getattr(entry, "transferencia", None) is not None:
-        return "transfer"
+    transfer = getattr(entry, "transferencia", None)
+    if transfer is not None:
+        return "bill-payment" if transfer.pagamento_fatura else "transfer"
     if getattr(entry, "receita", None) is not None:
         return "income"
     if getattr(entry, "despesa", None) is not None:
@@ -111,12 +154,13 @@ def transaction_kind(entry):
 
 def transaction_data(entry):
     kind = transaction_kind(entry)
+    category = {
+        "transfer": "Transfer", "bill-payment": "Credit card bill payment",
+    }.get(kind, entry.categoria.nome if entry.categoria else INCOME_CATEGORY)
     return {
         "id": str(entry.pk), "name": entry.descricao,
         "kind": kind or "expense",
-        "category": "Transfer" if kind == "transfer" else (
-            entry.categoria.nome if entry.categoria else INCOME_CATEGORY
-        ),
+        "category": category,
         "date": entry.data.isoformat(), "amount": cents(entry.valor),
         "goal": {"id": str(entry.meta_id), "name": entry.meta.nome} if entry.meta_id else None,
     }
@@ -306,7 +350,7 @@ def dashboard(request):
     return JsonResponse({
         "user": user_data(user), "month": month.isoformat()[:7], "period": period,
         "summary": {
-            "balance": sum(row["balance"] for row in account_rows), "income": income, "expenses": expenses,
+            "balance": sum(row["balance"] or 0 for row in account_rows), "income": income, "expenses": expenses,
             "netCashFlow": income - expenses, "budgetLimit": total_limit,
             "remainingBudget": total_limit - expenses,
             "incomeGrowth": round((income - prior_income) / prior_income * 100, 1) if prior_income else None,
@@ -327,6 +371,7 @@ def account_details(body):
 
 @never_cache
 @require_http_methods(["PUT"])
+@transaction.atomic
 def update_account(request, account_id):
     user, failure = require_user(request)
     if failure:
@@ -337,9 +382,18 @@ def update_account(request, account_id):
     details, fields = account_details(body)
     if fields:
         return error(400, "validation_error", "Check the submitted values.", fields)
-    updated = Conta.objects.filter(pk=account_id, usuario=user, ativa=True).update(**details)
-    if not updated:
+    owned = Conta.objects.filter(pk=account_id, usuario=user, ativa=True)
+    account = owned.select_for_update().first()
+    if account is None:
         return error(404, "account_not_found", "Account not found.")
+    if "limit" in body and hasattr(account, "cartaocredito"):
+        card_details, fields = account_type_details("credit-card", {"limit": body["limit"]})
+        if fields or "limite" not in card_details:
+            return error(400, "validation_error", "Check the submitted values.", {
+                "limit": "Enter a valid credit limit.",
+            })
+        CartaoCredito.objects.filter(pk=account.pk).update(limite=card_details["limite"])
+    owned.update(**details)
     return HttpResponse(status=204)
 
 
@@ -358,14 +412,24 @@ def accounts(request):
     kind = body.get("type", "other")
     if not isinstance(kind, str) or kind not in ACCOUNT_MODELS:
         return error(400, "validation_error", "Choose an account type.", {"type": "Choose an account type."})
+    type_details, fields = account_type_details(kind, body)
+    if fields:
+        return error(400, "validation_error", "Check the submitted values.", fields)
     try:
         opening = money(body.get("openingBalance", 0))
     except (ValueError, InvalidOperation):
         return error(400, "validation_error", "Check the submitted values.", {"openingBalance": "Enter a valid balance."})
+    is_card = kind == "credit-card"
+    if is_card:
+        if "limite" not in type_details:
+            return error(400, "validation_error", "Check the submitted values.", {"limit": "Enter a valid credit limit."})
+        if opening != 0:
+            return error(400, "validation_error", "Credit cards do not have an opening balance.")
     account = ACCOUNT_MODELS[kind].objects.create(
-        usuario=user, saldo=opening,
-        padrao=not Conta.objects.filter(usuario=user, padrao=True).exists(),
+        usuario=user, saldo=None if is_card else opening,
+        padrao=not is_card and not Conta.objects.filter(usuario=user, padrao=True, ativa=True).exists(),
         **details,
+        **type_details,
     )
     return JsonResponse(account_data(account), status=201)
 
@@ -398,9 +462,9 @@ def transactions(request):
     kind = body.get("kind")
     if not isinstance(kind, str) or kind not in TRANSACTION_MODELS:
         return error(400, "validation_error", "Check the submitted values.", {
-            "kind": "Choose income, expense, or transfer.",
+            "kind": "Choose income, expense, transfer, or a credit card bill payment.",
         })
-    row = TRANSACTION_MODELS[kind]()
+    row = Transferencia(pagamento_fatura=True) if kind == "bill-payment" else TRANSACTION_MODELS[kind]()
     try:
         row.registrar_solicitacao(user, body)
     except TransacaoInvalida as exc:

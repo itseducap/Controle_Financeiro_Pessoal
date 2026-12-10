@@ -394,7 +394,7 @@ onUnmounted(() => clearTimeout(toastTimeout))
               :net-cash-flow="snapshot.summary.netCashFlow"
               :remaining-budget="snapshot.summary.remainingBudget"
               :income-growth="snapshot.summary.incomeGrowth"
-              :account-count="accounts.length"
+              :account-count="accounts.filter((account) => account.balance !== null).length"
             />
             <div :class="{ 'dashboard-grid': activeSection === 'overview' }">
               <CashFlowChart

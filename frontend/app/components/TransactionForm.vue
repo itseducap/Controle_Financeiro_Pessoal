@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type {
   ExpenseCategory,
   ManagedAccount,
@@ -9,6 +9,7 @@ import type {
 } from '~/types/finance'
 
 const { t } = useLanguage()
+const { formatMoney } = useFinanceFormat()
 
 const props = defineProps<{
   pending: boolean
@@ -19,13 +20,55 @@ const props = defineProps<{
 const emit = defineEmits<{ save: [transaction: NewTransaction]; cancel: [] }>()
 const name = ref('')
 const amount = ref<number | string>('')
-const kind = ref<TransactionKind>('expense')
-const category = ref<ExpenseCategory>('Food & groceries')
-const categories: ExpenseCategory[] = ['Housing', 'Food & groceries', 'Lifestyle']
-const error = ref('')
-const sourceAccountId = ref('')
-const destinationAccountId = ref('')
-const goalId = ref('')
+const cards = computed(() => props.accounts.filter((account) => account.type === 'credit-card'))
+const isPayment = computed(() => kind.value === 'bill-payment')
+const needsTwoAccounts = computed(() => kind.value === 'transfer' || isPayment.value)
+const eligibleAccounts = computed(() =>
+  kind.value === 'income' ? cashAccounts.value : props.accounts,
+)
+const destinations = computed(() => (isPayment.value ? cards.value : cashAccounts.value))
+const paymentCard = computed(() =>
+  cards.value.find((card) => card.id === destinationAccountId.value),
+)
+watch(
+  eligibleAccounts,
+  (accounts) => {
+    if (!accounts.some((account) => account.id === accountId.value)) {
+      accountId.value = (accounts.find((account) => account.isDefault) ?? accounts[0])?.id ?? ''
+    }
+  },
+  { immediate: true },
+)
+watch(destinations, (accounts) => {
+  if (!accounts.some((account) => account.id === destinationAccountId.value)) {
+    destinationAccountId.value = ''
+  }
+})
+
+const kindOptions = computed(
+  () =>
+    [
+      { value: 'expense', label: t('Expense') },
+      { value: 'income', label: t('Income'), disabled: !cashAccounts.value.length },
+      { value: 'transfer', label: t('Transfer'), disabled: cashAccounts.value.length < 2 },
+      {
+        value: 'bill-payment',
+        label: t('Pay credit card bill'),
+        disabled: !cashAccounts.value.length || !cards.value.length,
+      },
+    ] as const,
+)
+
+function accountOptions(accounts: ManagedAccount[], excludedId?: string) {
+  return [
+    { value: '', label: t('Choose an account'), disabled: true },
+    ...accounts.map((account) => ({
+      value: account.id,
+      label: account.name,
+      disabled: account.id === excludedId,
+    })),
+  ]
+}
 
 function submit() {
   if (props.pending) return
@@ -36,7 +79,7 @@ function submit() {
     return
   }
   const details = { name: name.value.trim(), amount: cents, goalId: goalId.value || undefined }
-  if (kind.value === 'transfer') {
+  if (kind.value === 'transfer' || kind.value === 'bill-payment') {
     if (
       !sourceAccountId.value ||
       !destinationAccountId.value ||
@@ -45,16 +88,24 @@ function submit() {
       error.value = 'Choose two different accounts for the transfer.'
       return
     }
-    emit('save', {
+    const transfer = {
       ...details,
-      kind: 'transfer',
       sourceAccountId: sourceAccountId.value,
       destinationAccountId: destinationAccountId.value,
-    })
+    }
+    if (kind.value === 'bill-payment') emit('save', { ...transfer, kind: 'bill-payment' })
+    else emit('save', { ...transfer, kind: 'transfer' })
+  } else if (!accountId.value) {
+    error.value = 'Choose one of your active accounts.'
   } else if (kind.value === 'income') {
-    emit('save', { ...details, kind: 'income', category: 'Income' })
+    emit('save', { ...details, kind: 'income', category: 'Income', accountId: accountId.value })
   } else {
-    emit('save', { ...details, kind: 'expense', category: category.value })
+    emit('save', {
+      ...details,
+      kind: 'expense',
+      category: category.value,
+      accountId: accountId.value,
+    })
   }
 }
 </script>
@@ -73,10 +124,15 @@ function submit() {
     <div class="form-columns">
       <label
         >{{ t('Type')
-        }}<select v-model="kind">
-          <option value="expense">{{ t('Expense') }}</option>
-          <option value="income">{{ t('Income') }}</option>
-          <option value="transfer" :disabled="accounts.length < 2">{{ t('Transfer') }}</option>
+        }}<select v-model="kind" :disabled="pending">
+          <option
+            v-for="option in kindOptions"
+            :key="option.value"
+            :value="option.value"
+            :disabled="'disabled' in option && option.disabled"
+          >
+            {{ option.label }}
+          </option>
         </select></label
       ><label
         >{{ t('Amount (BRL)')
@@ -91,51 +147,73 @@ function submit() {
           inputmode="decimal"
       /></label>
     </div>
+
     <label v-if="kind === 'expense'"
       >{{ t('Category')
-      }}<select v-model="category">
-        <option v-for="option in categories" :key="option" :value="option">{{ t(option) }}</option>
+      }}<select v-model="category" :disabled="pending">
+        <option
+          v-for="option in categories.map((value) => ({ value, label: t(value) }))"
+          :key="option.value"
+          :value="option.value"
+          :disabled="'disabled' in option && option.disabled"
+        >
+          {{ option.label }}
+        </option>
       </select></label
     >
-    <div v-if="kind === 'transfer'" class="form-columns">
+    <label v-if="!needsTwoAccounts">
+      {{ t('Account') }}
+      <select v-model="accountId" required :disabled="pending">
+        <option
+          v-for="option in accountOptions(eligibleAccounts)"
+          :key="option.value"
+          :value="option.value"
+          :disabled="'disabled' in option && option.disabled"
+        >
+          {{ option.label }}
+        </option>
+      </select>
+    </label>
+    <div v-else class="form-columns">
       <label>
         {{ t('Source account') }}
-        <select v-model="sourceAccountId" required>
-          <option value="" disabled>{{ t('Choose an account') }}</option>
+        <select v-model="sourceAccountId" required :disabled="pending">
           <option
-            v-for="account in accounts"
-            :key="account.id"
-            :value="account.id"
-            :disabled="account.id === destinationAccountId"
+            v-for="option in accountOptions(cashAccounts, destinationAccountId)"
+            :key="option.value"
+            :value="option.value"
+            :disabled="'disabled' in option && option.disabled"
           >
-            {{ account.name }}
+            {{ option.label }}
           </option>
         </select>
       </label>
       <label>
-        {{ t('Destination account') }}
-        <select v-model="destinationAccountId" required>
-          <option value="" disabled>{{ t('Choose an account') }}</option>
+        {{ t(isPayment ? 'Credit card to pay' : 'Destination account') }}
+        <select v-model="destinationAccountId" required :disabled="pending">
           <option
-            v-for="account in accounts"
-            :key="account.id"
-            :value="account.id"
-            :disabled="account.id === sourceAccountId"
+            v-for="option in accountOptions(destinations, sourceAccountId)"
+            :key="option.value"
+            :value="option.value"
+            :disabled="'disabled' in option && option.disabled"
           >
-            {{ account.name }}
+            {{ option.label }}
           </option>
         </select>
       </label>
     </div>
+    <p v-if="isPayment && paymentCard?.billDue != null" class="form-note">
+      {{ t('Outstanding bill: {amount}', { amount: formatMoney(paymentCard.billDue) }) }}
+    </p>
     <label>
       {{ t('Savings goal (optional)') }}
       <select v-model="goalId" :disabled="pending || goals.length === 0">
-        <option value="">{{ t(goals.length ? 'No savings goal' : 'No savings goals yet') }}</option>
+        <option value="">{{ t('No savings goal') }}</option>
         <option v-for="goal in goals" :key="goal.id" :value="goal.id">{{ goal.name }}</option>
       </select>
     </label>
-    <p v-if="kind !== 'transfer'" class="form-note">
-      {{ t('This transaction will be dated today and added to your default account.') }}
+    <p v-if="!needsTwoAccounts" class="form-note">
+      {{ t('This transaction will be dated today and added to the selected account.') }}
     </p>
     <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <p v-else-if="serverErrors.length" class="form-error" role="alert">

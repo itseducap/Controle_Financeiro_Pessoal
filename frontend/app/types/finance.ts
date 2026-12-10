@@ -1,9 +1,9 @@
 /** Valores monetários são inteiros em centavos, inclusive nos dados de demonstração. */
 export type Money = number
 export type Tone = 'purple' | 'green' | 'peach'
-export type TransactionKind = 'income' | 'expense' | 'transfer'
+export type TransactionKind = 'income' | 'expense' | 'transfer' | 'bill-payment'
 export type ExpenseCategory = 'Housing' | 'Food & groceries' | 'Lifestyle'
-export type Category = ExpenseCategory | 'Income' | 'Transfer'
+export type Category = ExpenseCategory | 'Income' | 'Transfer' | 'Credit card bill payment'
 export type ChartPeriod = 'Month' | 'Week' | 'Year'
 
 export interface Transaction {
@@ -16,10 +16,12 @@ export interface Transaction {
   goal?: Pick<SavingsGoal, 'id' | 'name'> | null
 }
 
-export type NewTransaction = Pick<Transaction, 'name' | 'amount'> & { goalId?: string } & (
-    | { kind: 'income'; category: 'Income' }
-    | { kind: 'expense'; category: ExpenseCategory }
+export type NewTransaction = Pick<Transaction, 'name' | 'amount'> & { goalId?: string } &
+  (
+    | { kind: 'income'; category: 'Income'; accountId: string }
+    | { kind: 'expense'; category: ExpenseCategory; accountId: string }
     | { kind: 'transfer'; sourceAccountId: string; destinationAccountId: string }
+    | { kind: 'bill-payment'; sourceAccountId: string; destinationAccountId: string }
   )
 
 export interface BudgetCategory {
@@ -63,14 +65,24 @@ export const accountTypes = [
 ] as const
 
 export type AccountType = (typeof accountTypes)[number]['value']
-export type ManagedAccount = Omit<Account, 'tone'> & {
+export type AccountTypeDetails = {
+  limit?: Money
+  yieldRate?: number
+  statementClosingDay?: number
+  statementDueDay?: number
+}
+export type ManagedAccount = Omit<Account, 'tone' | 'balance'> & {
   id: string
   isDefault: boolean
   type: AccountType
+  balance: Money | null
+  creditLimit?: Money | null
+  availableCredit?: Money | null
+  billDue?: Money
 }
 export type NewAccount = Pick<ManagedAccount, 'name' | 'description' | 'type'> & {
-  openingBalance: Money
-}
+  openingBalance?: Money
+} & AccountTypeDetails
 
 export interface SessionUser {
   id: string

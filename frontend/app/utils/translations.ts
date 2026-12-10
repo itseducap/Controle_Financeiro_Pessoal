@@ -108,6 +108,24 @@ export const portuguese: Record<string, string> = {
   Investment: 'Investimento',
   Other: 'Outros',
   'Account type': 'Tipo de conta',
+  'Account limit (BRL, optional)': 'Limite da conta (R$, opcional)',
+  'Credit limit (BRL, optional)': 'Limite de crédito (R$, opcional)',
+  'Credit limit (BRL)': 'Limite de crédito (R$)',
+  'Available credit': 'Limite disponível',
+  'Credit limit not set': 'Limite não informado',
+  'Enter a valid credit limit.': 'Informe um limite de crédito válido.',
+  'Credit cards do not have an opening balance.': 'Cartões de crédito não têm saldo inicial.',
+  'Yield rate (%, optional)': 'Taxa de rendimento (%, opcional)',
+  'Statement closing day (optional)': 'Dia de fechamento da fatura (opcional)',
+  'Statement payment due day (optional)': 'Dia limite de pagamento da fatura (opcional)',
+  'Enter the day of the month, from 1 to 31, for each billing date.':
+    'Para as datas da fatura, informe um dia do mês de 1 a 31.',
+  'Enter a valid account limit.': 'Informe um limite válido para a conta.',
+  'Enter a yield rate between -999.99% and 999.99%.':
+    'Informe uma taxa de rendimento entre -999,99% e 999,99%.',
+  'Enter a statement closing day from 1 to 31.':
+    'Informe um dia de fechamento da fatura de 1 a 31.',
+  'Enter a payment due day from 1 to 31.': 'Informe um dia limite de pagamento de 1 a 31.',
   'Account name': 'Nome da conta',
   'e.g. Savings': 'ex.: Poupança',
   'Description (optional)': 'Descrição (opcional)',
@@ -128,6 +146,26 @@ export const portuguese: Record<string, string> = {
   Type: 'Tipo',
   Expense: 'Despesa',
   Transfer: 'Transferência',
+  Account: 'Conta',
+  'Pay credit card bill': 'Pagar fatura',
+  'Credit card bill payment': 'Pagamento de fatura',
+  'Credit card to pay': 'Cartão a pagar',
+  'Outstanding bill: {amount}': 'Valor em aberto: {amount}',
+  'Choose one of your active accounts.': 'Escolha uma das suas contas ativas.',
+  'Credit cards can only receive bill payments.':
+    'Cartões de crédito só podem receber pagamentos de fatura.',
+  'Choose a cash account for income, or use Pay credit card bill.':
+    'Escolha uma conta com saldo para receber a receita ou use Pagar fatura.',
+  'Choose a cash account as the source.': 'Escolha uma conta com saldo como origem.',
+  'Choose a credit card to pay.': 'Escolha o cartão de crédito que deseja pagar.',
+  'The purchase exceeds the available credit limit.':
+    'A compra excede o limite de crédito disponível.',
+  'The payment exceeds the outstanding credit card bill.':
+    'O pagamento excede o valor em aberto da fatura.',
+  'Choose income, expense, transfer, or a credit card bill payment.':
+    'Escolha receita, despesa, transferência ou pagamento de fatura.',
+  'This transaction will be dated today and added to the selected account.':
+    'O lançamento terá a data de hoje e será registrado na conta selecionada.',
   'Source account': 'Conta de origem',
   'Destination account': 'Conta de destino',
   'Choose an account': 'Selecione uma conta',

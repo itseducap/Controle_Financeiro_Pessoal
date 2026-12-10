@@ -21,6 +21,8 @@ class Conta(models.Model):
         max_digits=12,
         decimal_places=2,
         default=Decimal("0.00"),
+        null=True,
+        blank=True,
     )
     ativa = models.BooleanField(default=True)
     padrao = models.BooleanField(default=False)
@@ -73,6 +75,26 @@ class CartaoCredito(Conta):
     )
     dia_fechamento = models.PositiveSmallIntegerField(null=True, blank=True)
     dia_vencimento = models.PositiveSmallIntegerField(null=True, blank=True)
+    valor_fatura = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+
+    def save(self, *args, **kwargs):
+        self.saldo = None
+        self.padrao = False
+        super().save(*args, **kwargs)
+
+    @property
+    def limite_disponivel(self):
+        if self.limite is None:
+            return None
+        return min(self.limite, max(Decimal("0"), self.limite - self.valor_fatura))
+
+    def atualizar_fatura(self, variacao: Decimal) -> bool:
+        cartao = CartaoCredito.objects.filter(pk=self.pk)
+        if variacao < 0:
+            cartao = cartao.filter(limite__gte=F("valor_fatura") - variacao)
+        else:
+            cartao = cartao.filter(valor_fatura__gte=variacao)
+        return bool(cartao.update(valor_fatura=F("valor_fatura") - variacao))
 
 
 class Investimento(Conta):

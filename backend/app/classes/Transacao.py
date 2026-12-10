@@ -89,14 +89,29 @@ class Transacao(models.Model):
         return self
 
     def preparar_contas(self, contas, dados):
-        self.conta = contas.filter(padrao=True).order_by("pk").first()
+        if "accountId" in dados:
+            conta_id = self._ler_id(dados["accountId"])
+            self.conta = contas.filter(pk=conta_id).first()
+            if self.conta is None:
+                raise TransacaoInvalida(
+                    "Check the submitted values.",
+                    fields={"accountId": "Choose one of your active accounts."},
+                )
+        else:
+            self.conta = contas.filter(cartaocredito__isnull=True).order_by("-padrao", "pk").first()
         if self.conta is None:
             raise TransacaoInvalida(
                 "Create an account before adding transactions.",
                 code="default_account_missing",
                 status=409,
             )
-        return {self.conta: self.variacao_saldo()}
+        variacao = self.variacao_saldo()
+        if variacao > 0 and hasattr(self.conta, "cartaocredito"):
+            raise TransacaoInvalida(
+                "Credit cards can only receive bill payments.",
+                fields={"accountId": "Choose a cash account for income, or use Pay credit card bill."},
+            )
+        return {self.conta: variacao}
 
     def variacao_saldo(self):
         raise NotImplementedError
@@ -143,7 +158,15 @@ class Transacao(models.Model):
             raise TransacaoInvalida("Check the submitted values.") from exc
         self.save()
         for conta, variacao in alteracoes.items():
-            if not conta.alterar_saldo(variacao):
+            cartao = getattr(conta, "cartaocredito", None)
+            if cartao is not None:
+                if not cartao.atualizar_fatura(variacao):
+                    mensagem = (
+                        "The purchase exceeds the available credit limit."
+                        if variacao < 0 else "The payment exceeds the outstanding credit card bill."
+                    )
+                    raise TransacaoInvalida(mensagem, status=409)
+            elif not conta.alterar_saldo(variacao):
                 raise TransacaoInvalida("The account balance could not be updated.", status=409)
         # Os débitos e créditos de uma transferência se cancelam.
         variacao_meta = sum(alteracoes.values(), Decimal("0"))
@@ -182,6 +205,7 @@ class Despesa(Transacao):
 
 
 class Transferencia(Transacao):
+    pagamento_fatura = models.BooleanField(default=False)
     conta_origem = models.ForeignKey(
         Conta,
         on_delete=models.PROTECT,
@@ -211,6 +235,13 @@ class Transferencia(Transacao):
             raise TransacaoInvalida("Both transfer accounts must be active and belong to you.", status=409)
         self.conta_origem = encontradas[origem]
         self.conta_destino = encontradas[destino]
+        if hasattr(self.conta_origem, "cartaocredito"):
+            raise TransacaoInvalida("Choose a cash account as the source.")
+        destino_cartao = hasattr(self.conta_destino, "cartaocredito")
+        if self.pagamento_fatura and not destino_cartao:
+            raise TransacaoInvalida("Choose a credit card to pay.")
+        if not self.pagamento_fatura and destino_cartao:
+            raise TransacaoInvalida("Credit cards can only receive bill payments.")
         self.conta = self.conta_origem
         return {self.conta_origem: -self.valor, self.conta_destino: self.valor}
 

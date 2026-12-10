@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import {
   accountTypes,
   type AccountType,
+  type AccountTypeDetails,
   type ManagedAccount,
   type NewAccount,
 } from '~/types/finance'
@@ -19,9 +20,33 @@ const emit = defineEmits<{ save: [account: NewAccount]; cancel: [] }>()
 const name = ref(props.account?.name ?? '')
 const description = ref(props.account?.description ?? '')
 const type = ref<AccountType>(props.account?.type ?? props.initialType ?? 'wallet')
+const isCredit = computed(() => type.value === 'credit-card')
 const openingBalance = ref<number | string>('')
 const error = ref('')
 const maxBalance = 100_000_000
+const maxLimit = 9_999_999_999.99
+const maxYield = 999.99
+const values = reactive<Record<keyof AccountTypeDetails, number | string>>({
+  limit: props.account?.creditLimit != null ? props.account.creditLimit / 100 : '',
+  yieldRate: '',
+  statementClosingDay: '',
+  statementDueDay: '',
+})
+const fields = {
+  limit: { label: 'Account limit (BRL, optional)', min: 0, max: maxLimit, step: 0.01 },
+  yieldRate: { label: 'Yield rate (%, optional)', min: -maxYield, max: maxYield, step: 0.01 },
+  statementClosingDay: { label: 'Statement closing day (optional)', min: 1, max: 31, step: 1 },
+  statementDueDay: { label: 'Statement payment due day (optional)', min: 1, max: 31, step: 1 },
+}
+const fieldsByType: Partial<Record<AccountType, (keyof AccountTypeDetails)[]>> = {
+  checking: ['limit'],
+  savings: ['yieldRate'],
+  investment: ['yieldRate'],
+  'credit-card': ['limit', 'statementClosingDay', 'statementDueDay'],
+}
+const visibleFields = computed(() =>
+  props.account ? (isCredit.value ? (['limit'] as const) : []) : (fieldsByType[type.value] ?? []),
+)
 
 function submit() {
   if (props.pending) return
@@ -36,11 +61,18 @@ function submit() {
     error.value = 'Enter an opening balance between -R$ 100,000,000 and R$ 100,000,000.'
     return
   }
+  const details: AccountTypeDetails = {}
+  for (const key of visibleFields.value) {
+    if (values[key] === '') continue
+    const value = Number(values[key])
+    details[key] = fields[key].step === 1 ? value : Math.round(value * 100)
+  }
   emit('save', {
     name: cleanName,
     description: description.value.trim(),
-    openingBalance: cents,
+    ...(!props.account && !isCredit.value ? { openingBalance: cents } : {}),
     type: type.value,
+    ...details,
   })
 }
 </script>
@@ -69,7 +101,7 @@ function submit() {
       {{ t('Description (optional)') }}
       <input v-model="description" maxlength="200" :disabled="pending" />
     </label>
-    <label v-if="!account">
+    <label v-if="!account && !isCredit">
       {{ t('Opening balance (BRL)') }}
       <input
         v-model="openingBalance"
@@ -82,6 +114,23 @@ function submit() {
         :disabled="pending"
       />
     </label>
+    <label v-for="key in visibleFields" :key="key">
+      {{ t(key === 'limit' && isCredit ? 'Credit limit (BRL)' : fields[key].label) }}
+      <input
+        v-model.number="values[key]"
+        :name="key"
+        type="number"
+        :min="fields[key].min"
+        :max="fields[key].max"
+        :step="fields[key].step"
+        :required="key === 'limit' && isCredit"
+        :inputmode="fields[key].step === 1 ? 'numeric' : 'decimal'"
+        :disabled="pending"
+      />
+    </label>
+    <p v-if="!account && type === 'credit-card'" class="form-note">
+      {{ t('Enter the day of the month, from 1 to 31, for each billing date.') }}
+    </p>
     <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <p v-else-if="serverErrors.length" class="form-error" role="alert">
       {{ serverErrors.map((message) => t(message)).join(' ') }}
