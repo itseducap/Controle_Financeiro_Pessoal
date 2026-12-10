@@ -68,7 +68,12 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
                   "
                   >{{ transaction.name.charAt(0) }}</span
                 >
-                <span>{{ transaction.name }}</span>
+                <div>
+                  <span>{{ transaction.name }}</span>
+                  <small v-if="transaction.goal" class="transaction-goal">
+                    {{ t('Savings goal: {name}', { name: transaction.goal.name }) }}
+                  </small>
+                </div>
               </div>
             </td>
             <td>{{ t(transaction.category) }}</td>
@@ -109,3 +114,11 @@ const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
     </button>
   </DashboardPanel>
 </template>
+
+<style scoped>
+.transaction-goal {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--color-muted);
+}
+</style>

@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from .Categoria import Categoria
 from .Conta import Conta
+from .MetaFinanceira import MetaFinanceira
 from .Orcamento import Orcamento
 from .Parcelamento import Parcelamento
 from .Usuario import Usuario
@@ -56,6 +57,13 @@ class Transacao(models.Model):
         null=True,
         blank=True,
     )
+    meta = models.ForeignKey(
+        MetaFinanceira,
+        on_delete=models.SET_NULL,
+        related_name="transacoes",
+        null=True,
+        blank=True,
+    )
 
     def __str__(self) -> str:
         return f"{self.descricao} - R$ {self.valor}"
@@ -76,6 +84,7 @@ class Transacao(models.Model):
         self.usuario = usuario
         self.valor = Decimal(centavos).scaleb(-2)
         alteracoes = self.preparar_contas(contas, dados)
+        self.preparar_meta(dados.get("goalId"))
         self._persistir(dados, alteracoes)
         return self
 
@@ -91,6 +100,20 @@ class Transacao(models.Model):
 
     def variacao_saldo(self):
         raise NotImplementedError
+
+    def preparar_meta(self, valor):
+        if valor is None:
+            self.meta = None
+            return
+        meta_id = self._ler_id(valor)
+        self.meta = MetaFinanceira.objects.select_for_update().filter(
+            pk=meta_id, usuario=self.usuario,
+        ).first() if meta_id is not None else None
+        if self.meta is None:
+            raise TransacaoInvalida(
+                "Check the submitted values.",
+                fields={"goalId": "Choose one of your savings goals."},
+            )
 
     @staticmethod
     def _ler_id(valor):
@@ -122,6 +145,10 @@ class Transacao(models.Model):
         for conta, variacao in alteracoes.items():
             if not conta.alterar_saldo(variacao):
                 raise TransacaoInvalida("The account balance could not be updated.", status=409)
+        # Os débitos e créditos de uma transferência se cancelam.
+        variacao_meta = sum(alteracoes.values(), Decimal("0"))
+        if self.meta is not None and variacao_meta and not self.meta.atualizar_valor_atual(variacao_meta):
+            raise TransacaoInvalida("The savings goal could not be updated.", status=409)
 
 
 class Receita(Transacao):

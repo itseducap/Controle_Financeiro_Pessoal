@@ -4,6 +4,7 @@ import type {
   ExpenseCategory,
   ManagedAccount,
   NewTransaction,
+  SavingsGoal,
   TransactionKind,
 } from '~/types/finance'
 
@@ -13,6 +14,7 @@ const props = defineProps<{
   pending: boolean
   serverErrors: string[]
   accounts: ManagedAccount[]
+  goals: SavingsGoal[]
 }>()
 const emit = defineEmits<{ save: [transaction: NewTransaction]; cancel: [] }>()
 const name = ref('')
@@ -23,6 +25,7 @@ const categories: ExpenseCategory[] = ['Housing', 'Food & groceries', 'Lifestyle
 const error = ref('')
 const sourceAccountId = ref('')
 const destinationAccountId = ref('')
+const goalId = ref('')
 
 function submit() {
   if (props.pending) return
@@ -32,7 +35,7 @@ function submit() {
     error.value = 'Enter a name and an amount between R$ 0.01 and R$ 1,000,000.'
     return
   }
-  const details = { name: name.value.trim(), amount: cents }
+  const details = { name: name.value.trim(), amount: cents, goalId: goalId.value || undefined }
   if (kind.value === 'transfer') {
     if (
       !sourceAccountId.value ||
@@ -124,6 +127,13 @@ function submit() {
         </select>
       </label>
     </div>
+    <label>
+      {{ t('Savings goal (optional)') }}
+      <select v-model="goalId" :disabled="pending || goals.length === 0">
+        <option value="">{{ t(goals.length ? 'No savings goal' : 'No savings goals yet') }}</option>
+        <option v-for="goal in goals" :key="goal.id" :value="goal.id">{{ goal.name }}</option>
+      </select>
+    </label>
     <p v-if="kind !== 'transfer'" class="form-note">
       {{ t('This transaction will be dated today and added to your default account.') }}
     </p>

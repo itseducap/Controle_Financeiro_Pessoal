@@ -118,6 +118,7 @@ def transaction_data(entry):
             entry.categoria.nome if entry.categoria else INCOME_CATEGORY
         ),
         "date": entry.data.isoformat(), "amount": cents(entry.valor),
+        "goal": {"id": str(entry.meta_id), "name": entry.meta.nome} if entry.meta_id else None,
     }
 
 
@@ -217,7 +218,7 @@ def sign_out(request):
 def entry_queryset(user):
     return (
         Transacao.objects.filter(usuario=user)
-        .select_related("categoria", "receita", "despesa", "transferencia")
+        .select_related("categoria", "meta", "receita", "despesa", "transferencia")
         .order_by("-data", "-pk")
     )
 
@@ -384,7 +385,8 @@ def transactions(request):
         records = entry_queryset(user)
         if query:
             records = records.filter(
-                Q(descricao__icontains=query) | Q(categoria__nome__icontains=query)
+                Q(descricao__icontains=query) | Q(categoria__nome__icontains=query) |
+                Q(meta__nome__icontains=query)
             )
         start = (page - 1) * 25
         rows = list(records[start:start + 26])

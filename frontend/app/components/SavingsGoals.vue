@@ -3,7 +3,7 @@ import { percentage, progressWidth } from '~/utils/format'
 import type { SavingsGoal } from '~/types/finance'
 
 const { t } = useLanguage()
-const { formatMoney, formatNumber } = useFinanceFormat()
+const { formatMoney } = useFinanceFormat()
 
 defineProps<{ goals: SavingsGoal[] }>()
 const emit = defineEmits<{ create: [] }>()
@@ -34,14 +34,14 @@ const emit = defineEmits<{ create: [] }>()
           </div>
         </div>
         <div class="goal-amount">
-          <span>{{ formatMoney(goal.saved, false) }} / {{ formatNumber(goal.target) }}</span
+          <span>{{ formatMoney(goal.saved) }} / {{ formatMoney(goal.target) }}</span
           ><span :class="`text-${goal.tone}`">{{ percentage(goal.saved, goal.target) }}%</span>
         </div>
         <div
           class="progress-track"
           role="progressbar"
           :aria-label="goal.name"
-          :aria-valuenow="Math.min(100, percentage(goal.saved, goal.target))"
+          :aria-valuenow="Math.max(0, Math.min(100, percentage(goal.saved, goal.target)))"
           :aria-valuetext="t('{percent}% saved', { percent: percentage(goal.saved, goal.target) })"
           :aria-valuemin="0"
           :aria-valuemax="100"

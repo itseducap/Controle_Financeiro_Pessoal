@@ -432,6 +432,7 @@ onUnmounted(() => clearTimeout(toastTimeout))
       <TransactionForm
         v-else-if="modal === 'transaction'"
         :accounts="accounts"
+        :goals="goals"
         :pending="saving"
         :server-errors="saveErrors"
         @save="saveTransaction"
