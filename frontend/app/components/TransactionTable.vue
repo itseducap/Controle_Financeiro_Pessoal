@@ -2,8 +2,15 @@
 import { formatDate, formatMoney } from '~/utils/format'
 import type { Transaction } from '~/types/finance'
 
-defineProps<{ transactions: Transaction[]; expanded: boolean; searching: boolean }>()
-const emit = defineEmits<{ toggleAll: [] }>()
+defineProps<{
+  transactions: Transaction[]
+  expanded: boolean
+  searching: boolean
+  loading: boolean
+  error: string
+  hasMore: boolean
+}>()
+const emit = defineEmits<{ toggleAll: []; loadMore: [] }>()
 </script>
 
 <template>
@@ -61,8 +68,23 @@ const emit = defineEmits<{ toggleAll: [] }>()
         </tbody>
       </table>
     </div>
-    <p v-if="!transactions.length" class="empty-state" role="status">
-      No transactions found. Try another name or category.
+    <p v-if="loading" class="empty-state" role="status">Loading transactions…</p>
+    <div v-else-if="error" class="dashboard-notice" role="alert">
+      <span>{{ error }}</span>
+      <button type="button" class="text-button" @click="emit('loadMore')">Try again</button>
+    </div>
+    <p v-else-if="!transactions.length" class="empty-state" role="status">
+      {{
+        searching ? 'No transactions found. Try another name or category.' : 'No transactions yet.'
+      }}
     </p>
+    <button
+      v-else-if="hasMore"
+      type="button"
+      class="text-button transaction-more"
+      @click="emit('loadMore')"
+    >
+      Load more
+    </button>
   </DashboardPanel>
 </template>

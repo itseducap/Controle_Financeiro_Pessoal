@@ -11,7 +11,8 @@ const emit = defineEmits<{ create: [] }>()
     <template #action
       ><button class="text-button" @click="emit('create')">+ New goal</button></template
     >
-    <div class="goals-list">
+    <p v-if="!goals.length" class="empty-state">Create a goal to start tracking your savings.</p>
+    <div v-else class="goals-list">
       <article v-for="goal in goals" :key="goal.id" class="goal">
         <div class="goal-heading">
           <span class="goal-icon" :class="`text-${goal.tone}`"
@@ -19,7 +20,7 @@ const emit = defineEmits<{ create: [] }>()
           /></span>
           <div>
             <h3>{{ goal.name }}</h3>
-            <p>{{ goal.description }}</p>
+            <p v-if="goal.description">{{ goal.description }}</p>
           </div>
         </div>
         <div class="goal-amount">

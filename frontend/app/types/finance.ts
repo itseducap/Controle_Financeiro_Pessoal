@@ -15,7 +15,7 @@ export interface Transaction {
   amount: Money
 }
 
-export type NewTransaction = Omit<Transaction, 'id'>
+export type NewTransaction = Omit<Transaction, 'id' | 'date'>
 
 export interface BudgetCategory {
   name: ExpenseCategory
@@ -46,4 +46,37 @@ export interface Account {
   description: string
   balance: Money
   tone: Tone
+}
+
+export type NewAccount = Pick<Account, 'name' | 'description'> & { openingBalance: Money }
+
+export interface SessionUser {
+  id: string
+  displayName: string
+}
+
+export interface DashboardSnapshot {
+  user: SessionUser
+  month: string
+  period: ChartPeriod
+  summary: {
+    balance: Money
+    income: Money
+    expenses: Money
+    netCashFlow: Money
+    budgetLimit: Money
+    remainingBudget: Money
+    incomeGrowth: number | null
+  }
+  accounts: (Omit<Account, 'tone'> & { id: string; isDefault: boolean })[]
+  budgets: Omit<BudgetCategory, 'tone'>[]
+  goals: Omit<SavingsGoal, 'tone'>[]
+  cashFlow: CashFlowPoint[]
+  recentTransactions: Transaction[]
+}
+
+export interface TransactionPage {
+  items: Transaction[]
+  page: number
+  hasMore: boolean
 }

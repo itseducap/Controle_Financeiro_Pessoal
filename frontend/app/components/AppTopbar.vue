@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 
-defineProps<{ mobileOpen: boolean }>()
+defineProps<{ mobileOpen: boolean; displayName: string; initials: string }>()
 const search = defineModel<string>('search', { required: true })
 const emit = defineEmits<{ toggleMenu: []; notifications: [] }>()
 const searchInput = ref<HTMLInputElement>()
@@ -34,7 +34,7 @@ onUnmounted(() => window.removeEventListener('keydown', focusSearch))
           ref="searchInput"
           v-model="search"
           type="search"
-          placeholder="Search anything..."
+          placeholder="Search transactions..."
           aria-label="Search transactions"
         /><kbd aria-hidden="true">Ctrl K</kbd></label
       >
@@ -45,7 +45,7 @@ onUnmounted(() => window.removeEventListener('keydown', focusSearch))
       >
         <AppIcon name="bell" :size="21" /><span class="notification-dot" />
       </button>
-      <span class="avatar topbar-avatar" aria-label="Eduardo Carvalho">EC</span>
+      <span class="avatar topbar-avatar" :aria-label="displayName">{{ initials }}</span>
     </div>
   </header>
 </template>

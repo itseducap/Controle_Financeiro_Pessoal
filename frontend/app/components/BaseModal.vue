@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, useId } from 'vue'
 
-defineProps<{ title: string }>()
+defineProps<{ title: string; busy?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const titleId = useId()
@@ -42,7 +42,7 @@ function closeOnBackdrop(event: MouseEvent) {
   >
     <header class="modal-heading">
       <h2 :id="titleId">{{ title }}</h2>
-      <button class="icon-button" aria-label="Close dialog" @click="emit('close')">
+      <button class="icon-button" aria-label="Close dialog" :disabled="busy" @click="emit('close')">
         <AppIcon name="close" />
       </button>
     </header>

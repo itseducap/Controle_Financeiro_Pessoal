@@ -4,7 +4,7 @@ import { useChartTooltip } from '~/composables/useChartTooltip'
 import { formatMoney } from '~/utils/format'
 import type { CashFlowPoint, ChartPeriod, Money } from '~/types/finance'
 
-const props = defineProps<{ points: CashFlowPoint[]; netCashFlow: Money }>()
+const props = defineProps<{ points: CashFlowPoint[]; netCashFlow: Money; loading?: boolean }>()
 const period = defineModel<ChartPeriod>('period', { required: true })
 const periods: ChartPeriod[] = ['Month', 'Week', 'Year']
 const { tooltipId, activeKey, anchor, triggerBindings, keepOpen, scheduleClose, close } =
@@ -25,7 +25,7 @@ const ticks = computed(() =>
     value: ceiling.value * ratio,
   })),
 )
-const columnWidth = computed(() => 656 / props.points.length)
+const columnWidth = computed(() => 656 / Math.max(props.points.length, 1))
 const barHeight = (amount: number) => (amount / ceiling.value) * 136
 const bars = computed(() =>
   props.points.flatMap((point, index) =>
@@ -73,7 +73,9 @@ watch(period, close)
         ><span><i class="dot expense-dot" />Expenses</span>
       </div>
     </div>
+    <p v-if="loading" class="empty-state" role="status">Loading cash flow…</p>
     <svg
+      v-else-if="points.length"
       class="cash-flow-chart"
       viewBox="0 0 696 204"
       role="group"
