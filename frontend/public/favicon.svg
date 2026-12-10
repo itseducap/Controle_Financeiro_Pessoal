@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#101114"/><g transform="translate(20 20) rotate(-35)" fill="none" stroke="#b8a0ff" stroke-width="2"><ellipse rx="15" ry="8"/><circle r="5" fill="#b8a0ff" stroke="none"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <style>
+    svg { --tile: #35383b; color: #9fcbf7; }
+  </style>
+  <rect width="40" height="40" rx="12" fill="var(--tile)"/>
+  <g transform="translate(20 20) rotate(-35)" fill="none" stroke="currentColor" stroke-width="2">
+    <ellipse rx="15" ry="8"/>
+    <circle r="5" fill="currentColor" stroke="none"/>
+  </g>
+</svg>

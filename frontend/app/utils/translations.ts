@@ -90,7 +90,7 @@ export const portuguese: Record<string, string> = {
   Currency: 'Moeda',
   'Brazilian real (BRL)': 'Real brasileiro (BRL)',
   Appearance: 'Aparência',
-  'Orbit dark': 'Tema escuro do Orbit',
+  'Orbit blue': 'Tema azul do Orbit',
   'Reference month': 'Mês de referência',
   'Signing out…': 'Saindo…',
   'Sign out': 'Sair',

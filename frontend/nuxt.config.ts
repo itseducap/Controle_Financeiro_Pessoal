@@ -15,6 +15,7 @@ export default defineNuxtConfig({
     '@fontsource/manrope/500.css',
     '@fontsource/manrope/600.css',
     '@fontsource/manrope/700.css',
+    '@fontsource/manrope/800.css',
     '~/assets/css/main.css',
   ],
   app: {

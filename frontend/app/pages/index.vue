@@ -477,7 +477,7 @@ onUnmounted(() => clearTimeout(toastTimeout))
           </div>
           <div>
             <dt>{{ t('Appearance') }}</dt>
-            <dd>{{ t('Orbit dark') }}</dd>
+            <dd>{{ t('Orbit blue') }}</dd>
           </div>
           <div>
             <dt>{{ t('Reference month') }}</dt>
