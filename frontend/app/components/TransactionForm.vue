@@ -156,16 +156,11 @@ function submit() {
     <div class="form-columns">
       <label
         >{{ t('Type')
-        }}<select v-model="kind" :disabled="pending">
-          <option
-            v-for="option in kindOptions"
-            :key="option.value"
-            :value="option.value"
-            :disabled="'disabled' in option && option.disabled"
-          >
-            {{ option.label }}
-          </option>
-        </select></label
+        }}<OrbitSelect
+          v-model="kind"
+          :label="t('Type')"
+          :options="kindOptions"
+          :disabled="pending" /></label
       ><label
         >{{ t('Amount (BRL)')
         }}<input
@@ -191,56 +186,42 @@ function submit() {
     /></label>
     <label v-if="kind === 'expense'"
       >{{ t('Category')
-      }}<select v-model="category" :disabled="pending">
-        <option
-          v-for="option in categories.map((value) => ({ value, label: t(value) }))"
-          :key="option.value"
-          :value="option.value"
-          :disabled="'disabled' in option && option.disabled"
-        >
-          {{ option.label }}
-        </option>
-      </select></label
-    >
+      }}<OrbitSelect
+        v-model="category"
+        :label="t('Category')"
+        :options="categories.map((value) => ({ value, label: t(value) }))"
+        :disabled="pending"
+    /></label>
     <label v-if="!needsTwoAccounts">
       {{ t('Account') }}
-      <select v-model="accountId" required :disabled="pending">
-        <option
-          v-for="option in accountOptions(eligibleAccounts)"
-          :key="option.value"
-          :value="option.value"
-          :disabled="'disabled' in option && option.disabled"
-        >
-          {{ option.label }}
-        </option>
-      </select>
+      <OrbitSelect
+        v-model="accountId"
+        :label="t('Account')"
+        :options="accountOptions(eligibleAccounts)"
+        required
+        :disabled="pending"
+      />
     </label>
     <div v-else class="form-columns">
       <label>
         {{ t('Source account') }}
-        <select v-model="sourceAccountId" required :disabled="pending">
-          <option
-            v-for="option in accountOptions(cashAccounts, destinationAccountId)"
-            :key="option.value"
-            :value="option.value"
-            :disabled="'disabled' in option && option.disabled"
-          >
-            {{ option.label }}
-          </option>
-        </select>
+        <OrbitSelect
+          v-model="sourceAccountId"
+          :label="t('Source account')"
+          :options="accountOptions(cashAccounts, destinationAccountId)"
+          required
+          :disabled="pending"
+        />
       </label>
       <label>
         {{ t(isPayment ? 'Credit card to pay' : 'Destination account') }}
-        <select v-model="destinationAccountId" required :disabled="pending">
-          <option
-            v-for="option in accountOptions(destinations, sourceAccountId)"
-            :key="option.value"
-            :value="option.value"
-            :disabled="'disabled' in option && option.disabled"
-          >
-            {{ option.label }}
-          </option>
-        </select>
+        <OrbitSelect
+          v-model="destinationAccountId"
+          :label="t(isPayment ? 'Credit card to pay' : 'Destination account')"
+          :options="accountOptions(destinations, sourceAccountId)"
+          required
+          :disabled="pending"
+        />
       </label>
     </div>
     <p v-if="isPayment && paymentCard?.billDue != null" class="form-note">
@@ -248,12 +229,15 @@ function submit() {
     </p>
     <label v-if="eligibleGoals.length">
       {{ t('Savings goal (optional)') }}
-      <select v-model="goalId" :disabled="pending">
-        <option value="">{{ t('No savings goal') }}</option>
-        <option v-for="goal in eligibleGoals" :key="goal.id" :value="goal.id">
-          {{ goal.name }}
-        </option>
-      </select>
+      <OrbitSelect
+        v-model="goalId"
+        :label="t('Savings goal (optional)')"
+        :options="[
+          { value: '', label: t('No savings goal') },
+          ...eligibleGoals.map((goal) => ({ value: goal.id, label: goal.name })),
+        ]"
+        :disabled="pending"
+      />
     </label>
     <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <p v-else-if="serverErrors.length" class="form-error" role="alert">

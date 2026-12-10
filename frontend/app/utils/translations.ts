@@ -177,6 +177,7 @@ export const portuguese: Record<string, string> = {
   'Source account': 'Conta de origem',
   'Destination account': 'Conta de destino',
   'Choose an account': 'Selecione uma conta',
+  'Choose an option.': 'Selecione uma opção.',
   'Choose two different accounts for the transfer.':
     'Selecione duas contas diferentes para a transferência.',
   'Both transfer accounts must be active and belong to you.':

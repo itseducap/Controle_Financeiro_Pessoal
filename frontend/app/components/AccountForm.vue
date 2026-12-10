@@ -81,11 +81,12 @@ function submit() {
   <form class="demo-form" @submit.prevent="submit">
     <label v-if="!account">
       {{ t('Account type') }}
-      <select v-model="type" :disabled="pending">
-        <option v-for="option in accountTypes" :key="option.value" :value="option.value">
-          {{ t(option.label) }}
-        </option>
-      </select>
+      <OrbitSelect
+        v-model="type"
+        :label="t('Account type')"
+        :options="accountTypes.map((option) => ({ ...option, label: t(option.label) }))"
+        :disabled="pending"
+      />
     </label>
     <label>
       {{ t('Account name') }}

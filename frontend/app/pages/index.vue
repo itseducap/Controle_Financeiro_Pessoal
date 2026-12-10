@@ -515,10 +515,15 @@ onUnmounted(() => clearTimeout(toastTimeout))
                 <label for="orbit-language">{{ t('Language') }}</label>
               </dt>
               <dd>
-                <select id="orbit-language" v-model="language">
-                  <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
-                  <option value="en-US" lang="en-US">English</option>
-                </select>
+                <OrbitSelect
+                  id="orbit-language"
+                  v-model="language"
+                  :label="t('Language')"
+                  :options="[
+                    { value: 'pt-BR', lang: 'pt-BR', label: 'Português (Brasil)' },
+                    { value: 'en-US', lang: 'en-US', label: 'English' },
+                  ]"
+                />
               </dd>
             </div>
             <div>
