@@ -1,0 +1,398 @@
+import json
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+
+from django.db.models import Q
+from django.middleware.csrf import get_token
+from django.http import HttpResponse, JsonResponse
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
+from pwdlib import PasswordHash
+from pwdlib.hashers.argon2 import Argon2Hasher
+
+from .classes.Categoria import Categoria
+from .classes.Conta import CartaoCredito, Carteira, Conta, ContaCorrente, Investimento, Outro, Poupanca
+from .classes.MetaFinanceira import MetaFinanceira
+from .classes.Orcamento import Orcamento
+from .classes.Transacao import (
+    EXPENSE_CATEGORIES, INCOME_CATEGORY, Despesa, Receita, Transacao,
+    TransacaoInvalida, Transferencia,
+)
+from .classes.Usuario import Usuario
+
+TRANSACTION_MODELS = {"income": Receita, "expense": Despesa, "transfer": Transferencia}
+PASSWORD_HASH = PasswordHash((Argon2Hasher(),))
+
+
+def error(status, code, message, fields=None):
+    payload = {"error": {"code": code, "message": message}}
+    if fields:
+        payload["error"]["fields"] = fields
+    return JsonResponse(payload, status=status)
+
+
+@never_cache
+def csrf_failure(request, reason=""):
+    return error(403, "csrf_failed", "The request expired. Refresh the page and try again.")
+
+
+def signed_in_user(request):
+    user_id = request.session.get("finance_user_id")
+    if user_id is None:
+        return None
+    return Usuario.objects.filter(pk=user_id).first()
+
+
+def require_user(request):
+    user = signed_in_user(request)
+    return (user, None) if user else (None, error(401, "authentication_required", "Sign in to continue."))
+
+
+def json_object(request):
+    if request.content_type != "application/json":
+        return None
+    try:
+        value = json.loads(request.body)
+    except (ValueError, RecursionError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def cents(value):
+    return int((Decimal(value) * 100).quantize(Decimal("1")))
+
+
+def money(value):
+    try:
+        return (Decimal(value) / 100).quantize(Decimal("0.01"))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError("Enter a valid amount.") from None
+
+
+def user_data(user):
+    return {"id": str(user.pk), "displayName": user.nome or user.login}
+
+
+ACCOUNT_MODELS = {
+    "wallet": Carteira,
+    "checking": ContaCorrente,
+    "savings": Poupanca,
+    "credit-card": CartaoCredito,
+    "investment": Investimento,
+    "other": Outro,
+}
+ACCOUNT_RELATIONS = {kind: model._meta.model_name for kind, model in ACCOUNT_MODELS.items()}
+
+
+def account_data(account):
+    kind = next(
+        (kind for kind, relation in ACCOUNT_RELATIONS.items() if getattr(account, relation, None)),
+        "other",
+    )
+    return {
+        "id": str(account.pk), "name": account.nome, "description": account.descricao,
+        "balance": cents(account.saldo), "isDefault": account.padrao,
+        "type": kind,
+    }
+
+
+def transaction_kind(entry):
+    if getattr(entry, "transferencia", None) is not None:
+        return "transfer"
+    if getattr(entry, "receita", None) is not None:
+        return "income"
+    if getattr(entry, "despesa", None) is not None:
+        return "expense"
+    return None
+
+
+def transaction_data(entry):
+    kind = transaction_kind(entry)
+    return {
+        "id": str(entry.pk), "name": entry.descricao,
+        "kind": kind or "expense",
+        "category": "Transfer" if kind == "transfer" else (
+            entry.categoria.nome if entry.categoria else INCOME_CATEGORY
+        ),
+        "date": entry.data.isoformat(), "amount": cents(entry.valor),
+    }
+
+
+@never_cache
+@require_http_methods(["GET"])
+def csrf_token(request):
+    return JsonResponse({"csrfToken": get_token(request)})
+
+
+@never_cache
+@require_http_methods(["POST"])
+def sign_in(request):
+    body = json_object(request)
+    if body is None:
+        return error(400, "validation_error", "Send a valid JSON object.", {"body": "Invalid JSON."})
+    username = body.get("username")
+    password = body.get("password")
+    if not isinstance(username, str) or not isinstance(password, str):
+        return error(400, "validation_error", "Check the submitted values.", {"username": "Enter your username.", "password": "Enter your password."})
+    user = Usuario.objects.filter(login=username.strip()).first()
+    if not user or not user.senha_hash:
+        return error(401, "invalid_credentials", "Check your username and password.")
+    try:
+        valid = PASSWORD_HASH.verify(password, user.senha_hash)
+    except (ValueError, TypeError):
+        valid = False
+    if not valid:
+        return error(401, "invalid_credentials", "Check your username and password.")
+    request.session.cycle_key()
+    request.session["finance_user_id"] = user.pk
+    return JsonResponse({"user": user_data(user)})
+
+
+@never_cache
+@require_http_methods(["POST"])
+def sign_out(request):
+    request.session.flush()
+    return HttpResponse(status=204)
+
+
+def entry_queryset(user):
+    return (
+        Transacao.objects.filter(usuario=user)
+        .select_related("categoria", "receita", "despesa", "transferencia")
+        .order_by("-data", "-pk")
+    )
+
+
+def first_day(month):
+    return month.replace(day=1)
+
+
+def next_month(month):
+    return date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+
+
+def month_entries(user, month):
+    return entry_queryset(user).filter(data__gte=month, data__lt=next_month(month))
+
+
+@never_cache
+@require_http_methods(["GET"])
+def dashboard(request):
+    user, failure = require_user(request)
+    if failure:
+        return failure
+    today = timezone.localdate()
+    period = request.GET.get("period", "Month")
+    if period not in ("Week", "Month", "Year"):
+        return error(400, "validation_error", "Check the submitted values.", {"period": "Choose Week, Month, or Year."})
+    month = first_day(today)
+    accounts_qs = (
+        Conta.objects.filter(usuario=user, ativa=True)
+        .select_related(*ACCOUNT_RELATIONS.values())
+        .order_by("-padrao", "pk")
+    )
+    account_rows = [account_data(account) for account in accounts_qs]
+    entries = entry_queryset(user)
+    current_entries = entries.filter(data__gte=month, data__lte=today)
+    income = sum(cents(row.valor) for row in current_entries if transaction_kind(row) == "income")
+    expenses = sum(cents(row.valor) for row in current_entries if transaction_kind(row) == "expense")
+    previous_month = date(month.year - (month.month == 1), 12 if month.month == 1 else month.month - 1, 1)
+    prior_income = sum(
+        cents(row.valor) for row in month_entries(user, previous_month) if transaction_kind(row) == "income"
+    )
+    categories = {name: category for name, category in ((name, Categoria.objects.filter(nome=name).first()) for name in EXPENSE_CATEGORIES)}
+    budgets = []
+    total_limit = 0
+    for name in EXPENSE_CATEGORIES:
+        category = categories[name]
+        budget = Orcamento.objects.filter(usuario=user, categoria=category, mes=month.month, ano=month.year).first() if category else None
+        spent = sum(cents(row.valor) for row in current_entries if transaction_kind(row) == "expense" and row.categoria_id == getattr(category, "pk", None))
+        limit = cents(budget.valor_limite) if budget else 0
+        total_limit += limit
+        budgets.append({"name": name, "spent": spent, "limit": limit})
+
+    goals = [{
+        "id": str(goal.pk), "name": goal.nome, "description": "", "saved": cents(goal.valor_atual), "target": cents(goal.valor_alvo),
+    } for goal in MetaFinanceira.objects.filter(usuario=user).order_by("pk")]
+
+    anchor = today
+    if period == "Week":
+        start = anchor - timedelta(days=anchor.weekday())
+        buckets = [start + timedelta(days=i) for i in range(7)]
+        labels = [day.strftime("%a") for day in buckets]
+    elif period == "Month":
+        buckets = [date(month.year + ((month.month - 1 + offset) // 12), ((month.month - 1 + offset) % 12) + 1, 1) for offset in range(-5, 1)]
+        labels = [day.strftime("%b") for day in buckets]
+    else:
+        buckets = [date(year, 1, 1) for year in range(today.year - 4, today.year + 1)]
+        labels = [str(day.year) for day in buckets]
+    flow = []
+    for bucket, label in zip(buckets, labels):
+        if period == "Week":
+            selected = entries.filter(data=bucket)
+        elif period == "Month":
+            selected = month_entries(user, bucket)
+        else:
+            selected = entries.filter(data__year=bucket.year)
+        selected = selected.filter(data__lte=anchor)
+        flow.append({
+            "label": label,
+            "income": sum(cents(row.valor) for row in selected if transaction_kind(row) == "income"),
+            "expenses": sum(cents(row.valor) for row in selected if transaction_kind(row) == "expense"),
+        })
+
+    return JsonResponse({
+        "user": user_data(user), "month": month.isoformat()[:7], "period": period,
+        "summary": {
+            "balance": sum(row["balance"] for row in account_rows), "income": income, "expenses": expenses,
+            "netCashFlow": income - expenses, "budgetLimit": total_limit,
+            "remainingBudget": total_limit - expenses,
+            "incomeGrowth": round((income - prior_income) / prior_income * 100, 1) if prior_income else None,
+        },
+        "accounts": account_rows, "budgets": budgets, "goals": goals, "cashFlow": flow,
+        "recentTransactions": [transaction_data(row) for row in entries[:4]],
+    })
+
+
+def account_details(body):
+    name, description = body.get("name"), body.get("description", "")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
+        return None, {"name": "Enter an account name of up to 100 characters."}
+    if not isinstance(description, str) or len(description) > 200:
+        return None, {"description": "Enter a description of up to 200 characters."}
+    return {"nome": name.strip(), "descricao": description.strip()}, None
+
+
+@never_cache
+@require_http_methods(["PUT"])
+def update_account(request, account_id):
+    user, failure = require_user(request)
+    if failure:
+        return failure
+    body = json_object(request)
+    if body is None:
+        return error(400, "validation_error", "Send a valid JSON object.")
+    details, fields = account_details(body)
+    if fields:
+        return error(400, "validation_error", "Check the submitted values.", fields)
+    updated = Conta.objects.filter(pk=account_id, usuario=user, ativa=True).update(**details)
+    if not updated:
+        return error(404, "account_not_found", "Account not found.")
+    return HttpResponse(status=204)
+
+
+@never_cache
+@require_http_methods(["POST"])
+def accounts(request):
+    user, failure = require_user(request)
+    if failure:
+        return failure
+    body = json_object(request)
+    if body is None:
+        return error(400, "validation_error", "Send a valid JSON object.", {"body": "Invalid JSON."})
+    details, fields = account_details(body)
+    if fields:
+        return error(400, "validation_error", "Check the submitted values.", fields)
+    kind = body.get("type", "other")
+    if not isinstance(kind, str) or kind not in ACCOUNT_MODELS:
+        return error(400, "validation_error", "Choose an account type.", {"type": "Choose an account type."})
+    try:
+        opening = money(body.get("openingBalance", 0))
+    except (ValueError, InvalidOperation):
+        return error(400, "validation_error", "Check the submitted values.", {"openingBalance": "Enter a valid balance."})
+    account = ACCOUNT_MODELS[kind].objects.create(
+        usuario=user, saldo=opening,
+        padrao=not Conta.objects.filter(usuario=user, padrao=True).exists(),
+        **details,
+    )
+    return JsonResponse(account_data(account), status=201)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def transactions(request):
+    user, failure = require_user(request)
+    if failure:
+        return failure
+    if request.method == "GET":
+        query = request.GET.get("q", "").strip()
+        try:
+            page = max(1, int(request.GET.get("page", "1")))
+        except ValueError:
+            return error(400, "validation_error", "Check the submitted values.", {"page": "Enter a positive page number."})
+        records = entry_queryset(user)
+        if query:
+            records = records.filter(
+                Q(descricao__icontains=query) | Q(categoria__nome__icontains=query)
+            )
+        start = (page - 1) * 25
+        rows = list(records[start:start + 26])
+        return JsonResponse({"items": [transaction_data(row) for row in rows[:25]], "page": page, "hasMore": len(rows) > 25})
+
+    body = json_object(request)
+    if body is None:
+        return error(400, "validation_error", "Send a valid JSON object.", {"body": "Invalid JSON."})
+    kind = body.get("kind")
+    if not isinstance(kind, str) or kind not in TRANSACTION_MODELS:
+        return error(400, "validation_error", "Check the submitted values.", {
+            "kind": "Choose income, expense, or transfer.",
+        })
+    row = TRANSACTION_MODELS[kind]()
+    try:
+        row.registrar_solicitacao(user, body)
+    except TransacaoInvalida as exc:
+        return error(exc.status, exc.code, str(exc), exc.fields)
+    return JsonResponse(transaction_data(row), status=201)
+
+
+@never_cache
+@require_http_methods(["POST"])
+def goals(request):
+    user, failure = require_user(request)
+    if failure:
+        return failure
+    body = json_object(request)
+    if body is None:
+        return error(400, "validation_error", "Send a valid JSON object.", {"body": "Invalid JSON."})
+    name = body.get("name")
+    try:
+        target, saved = money(body.get("target")), money(body.get("saved", 0))
+    except (ValueError, InvalidOperation):
+        return error(400, "validation_error", "Check the submitted values.", {"target": "Enter valid amounts."})
+    if not isinstance(name, str) or not name.strip() or target <= 0 or saved < 0 or saved > target:
+        return error(400, "validation_error", "Check the submitted values.", {"name": "Enter a name and savings between zero and the target."})
+    goal = MetaFinanceira.objects.create(usuario=user, nome=name.strip(), valor_alvo=target, valor_atual=saved, data_limite=timezone.localdate() + timedelta(days=365))
+    return JsonResponse({"id": str(goal.pk), "name": goal.nome, "description": "", "saved": cents(goal.valor_atual), "target": cents(goal.valor_alvo)}, status=201)
+
+
+@never_cache
+@require_http_methods(["PUT"])
+def budgets(request, month):
+    user, failure = require_user(request)
+    if failure:
+        return failure
+    try:
+        parsed = date.fromisoformat(month + "-01")
+    except ValueError:
+        return error(400, "validation_error", "Check the submitted values.", {"month": "Use YYYY-MM."})
+    body = json_object(request)
+    limits = body.get("limits") if body else None
+    if not isinstance(limits, list) or len(limits) != len(EXPENSE_CATEGORIES):
+        return error(400, "validation_error", "Check the submitted values.", {"limits": "Send one limit per expense category."})
+    supplied = {}
+    for item in limits:
+        if not isinstance(item, dict) or item.get("name") not in EXPENSE_CATEGORIES or item["name"] in supplied:
+            return error(400, "validation_error", "Check the submitted values.", {"limits": "Send each category exactly once."})
+        try:
+            value = money(item.get("limit"))
+        except (ValueError, InvalidOperation):
+            value = Decimal("0")
+        if value <= 0:
+            return error(400, "validation_error", "Check the submitted values.", {item["name"]: "Enter a positive budget limit."})
+        supplied[item["name"]] = value
+    for name, value in supplied.items():
+        category = Categoria.resolver(name, "expense")
+        Orcamento.objects.filter(usuario=user, mes=parsed.month, ano=parsed.year, categoria=category).delete()
+        Orcamento.objects.create(usuario=user, mes=parsed.month, ano=parsed.year, categoria=category, valor_limite=value)
+    return JsonResponse({"month": month, "budgets": [{"name": name, "limit": cents(value)} for name, value in supplied.items()]})
