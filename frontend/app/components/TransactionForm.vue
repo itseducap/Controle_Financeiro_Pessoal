@@ -174,16 +174,16 @@ function submit() {
           inputmode="decimal"
       /></label>
     </div>
-    <label
-      >{{ t('Date')
-      }}<input
+    <div class="date-form-field">
+      <span>{{ t('Date') }}</span>
+      <OrbitCalendar
         v-model="date"
-        type="date"
-        required
-        min="0001-01-01"
+        mode="date"
+        :label="t('Date')"
         :max="today"
         :disabled="pending"
-    /></label>
+      />
+    </div>
     <label v-if="kind === 'expense'"
       >{{ t('Category')
       }}<OrbitSelect

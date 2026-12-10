@@ -112,15 +112,6 @@ const monthLabel = computed(() =>
   monthFormatter.value.format(new Date(`${referenceMonth.value}-01T00:00:00Z`)),
 )
 const currentMonth = financeToday().slice(0, 7)
-function changeMonth(event: Event) {
-  const input = event.currentTarget as HTMLInputElement
-  const { value } = input
-  if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value) && value >= '0001-01' && value <= currentMonth) {
-    referenceMonth.value = value
-  } else {
-    input.value = referenceMonth.value
-  }
-}
 
 const displayName = computed(() => snapshot.value?.user.displayName ?? '')
 const initials = computed(() =>
@@ -382,16 +373,11 @@ onUnmounted(() => clearTimeout(toastTimeout))
                 </p>
               </div>
               <div class="heading-actions">
-                <input
-                  class="month-label"
-                  type="month"
-                  :aria-label="t('Reference month')"
-                  :title="t('Change reference month')"
-                  :value="referenceMonth"
-                  min="0001-01"
+                <OrbitCalendar
+                  v-model="referenceMonth"
+                  mode="month"
+                  :label="t('Reference month')"
                   :max="currentMonth"
-                  placeholder="YYYY-MM"
-                  @change="changeMonth"
                 />
                 <button
                   v-if="activeSection === 'overview' || activeSection === 'transactions'"

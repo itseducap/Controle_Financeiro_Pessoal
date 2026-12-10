@@ -76,6 +76,9 @@
   --select-option-height: 2.5rem;
   --select-scroll-threshold: 100px;
   --select-viewport-gap: var(--space-12);
+  --calendar-width: 320px;
+  --calendar-edge: var(--space-12);
+  --calendar-cell-height: 2.25rem;
   --shadow-popover: 0 10px 32px var(--color-shadow);
   --shadow-dialog: 0 24px 90px var(--color-shadow);
   --motion-fast: 150ms;
@@ -1216,7 +1219,7 @@ th:last-child {
   color: var(--color-muted);
   line-height: 1.7;
 }
-.demo-form label {
+.demo-form :is(label, .date-form-field) {
   display: grid;
   gap: 9px;
   font-size: var(--font-size-sm);
@@ -1345,6 +1348,83 @@ th:last-child {
   color: var(--color-muted);
   cursor: default;
 }
+.orbit-calendar {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.orbit-calendar-trigger {
+  cursor: pointer;
+}
+.orbit-calendar-trigger > svg {
+  color: var(--color-accent);
+}
+.orbit-calendar-picker {
+  position: fixed;
+  inset: auto;
+  margin: var(--space-4) 0 0;
+  max-block-size: var(--calendar-available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-12);
+  border: var(--stroke) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-popover);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+.orbit-calendar-picker:popover-open {
+  animation: interaction-appear var(--motion-fast) var(--ease-out);
+}
+.orbit-calendar-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-8);
+  text-align: center;
+}
+.orbit-calendar-title,
+.orbit-calendar-cell {
+  border: var(--stroke) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-heading);
+}
+.orbit-calendar-title {
+  min-block-size: var(--calendar-cell-height);
+}
+.orbit-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-4);
+  text-align: center;
+}
+.orbit-calendar-months {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.orbit-calendar-weekday {
+  padding-block: var(--space-4);
+  color: var(--color-muted);
+  font-size: var(--font-size-caption);
+}
+.orbit-calendar-cell {
+  min-block-size: var(--calendar-cell-height);
+  padding: var(--space-4);
+}
+.orbit-calendar-title:hover,
+.orbit-calendar-cell:not(:disabled):hover {
+  background: var(--color-raised);
+}
+.orbit-calendar-cell[aria-pressed='true'] {
+  border-color: var(--color-outline);
+  background: var(--gradient-blue);
+  color: var(--color-on-accent);
+}
+
 .form-columns {
   display: grid;
   grid-template-columns: 1fr 1fr;

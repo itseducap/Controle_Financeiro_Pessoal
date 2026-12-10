@@ -14,6 +14,9 @@ export type IconName =
   | 'menu'
   | 'settings'
   | 'check'
+  | 'calendar'
+  | 'chevron-left'
+  | 'chevron-right'
 
 defineProps<{ name: IconName; size?: number }>()
 
@@ -34,6 +37,10 @@ const paths: Record<IconName, string> = {
   settings:
     'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',
   check: 'm5 12 4 4L19 6',
+  calendar:
+    'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 3v4 M8 3v4 M3 10h18',
+  'chevron-left': 'm15 18-6-6 6-6',
+  'chevron-right': 'm9 18 6-6-6-6',
 }
 </script>
 
